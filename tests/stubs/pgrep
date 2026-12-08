@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Stand-in for pgrep: "is Apache running?" answers from STUB_APACHE.
+[ "${STUB_APACHE:-up}" = up ]

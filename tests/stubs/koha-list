@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Stand-in for koha-list.
+echo kohadev

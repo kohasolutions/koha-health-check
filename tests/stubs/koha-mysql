@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Stand-in for koha-mysql INSTANCE -N -B -e SQL: answers the two SELECTs the checks send, or fails like MySQL does.
+case ${STUB_DB:-up} in
+  denied) echo "ERROR 1045 (28000): Access denied for user 'koha_$1'@'localhost' (using password: YES)" >&2; exit 1 ;;
+  hang) sleep 30 ;;
+  down) echo "ERROR 2002 (HY000): Can't connect to local server through socket '/run/mysqld/mysqld.sock' (2)" >&2; exit 1 ;;
+esac
+sql=${*: -1}
+case $sql in
+  *VERSION*) echo "10.11.6-MariaDB-0+deb12u1" ;;
+  *systempreferences*) echo "${STUB_DB_VERSION:-26.0502000}" ;;
+  *) echo "unexpected SQL in test: $sql" >&2; exit 1 ;;
+esac

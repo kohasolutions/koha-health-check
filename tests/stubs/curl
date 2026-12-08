@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Stand-in for curl -w '%{http_code}': prints the code the test chose for the port in the URL.
+url=${*: -1}
+port=$(sed -E 's#^[a-z]+://[^:/]+:([0-9]+).*#\1#' <<<"$url")
+var=STUB_HTTP_$port
+code=${!var:-${STUB_HTTP:-200}}
+printf '%s' "$code"
+[ "$code" != 000 ] || exit 7

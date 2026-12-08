@@ -1,0 +1,11 @@
+<yazgfs>
+<!-- A trimmed koha-conf.xml: only the elements koha-health-check reads. -->
+<config>
+ <database>koha_kohadev</database>
+ <hostname>localhost</hostname>
+ <port>3306</port>
+ <user>koha_kohadev</user>
+ <pass>not-a-real-password</pass>
+ <intranetdir>KOHA_SRC</intranetdir>
+</config>
+</yazgfs>
