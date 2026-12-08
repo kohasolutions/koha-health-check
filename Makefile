@@ -3,7 +3,7 @@
 # make test        both
 .PHONY: lint test-unit test
 IMAGE ?= debian:trixie
-SCRIPTS = koha-health-check.sh checks/*.sh tests/stubs/curl tests/stubs/pgrep tests/stubs/koha-mysql tests/stubs/koha-list tests/stubs/koha-functions.sh tests/fetch-tools.sh
+SCRIPTS = koha-health-check.sh checks/*.sh tests/stubs/curl tests/stubs/pgrep tests/stubs/koha-mysql tests/stubs/koha-list tests/stubs/id tests/stubs/koha-functions.sh tests/fetch-tools.sh
 lint:
 	docker run --rm -v "$(CURDIR):/mnt:ro" -w /mnt koalaman/shellcheck:v0.10.0 $(SCRIPTS)
 test-unit:

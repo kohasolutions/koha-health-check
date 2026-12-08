@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Stand-in for id: the tests decide who is running the tool (STUB_UID, root by default), so a result never
+# depends on whether the test runner itself is root.
+case $1 in
+  -u) echo "${STUB_UID:-0}" ;;
+  -un) [ "${STUB_UID:-0}" = 0 ] && echo root || echo librarian ;;
+  *) exec /usr/bin/id "$@" ;;
+esac

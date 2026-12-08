@@ -10,4 +10,5 @@ on purpose. The live test (`tests/live.sh`, batch B4) runs the same checks again
 | `curl` | `STUB_HTTP_<port>` (e.g. `STUB_HTTP_8080=500`) or `STUB_HTTP` | 200 |
 | `koha-mysql` | `STUB_DB=up\|denied\|down\|hang`, `STUB_DB_VERSION` | up, 26.0502000 |
 | `koha-list` | – | lists `kohadev` |
+| `id` | `STUB_UID` | 0 (root), whoever runs the tests |
 | `koha-functions.sh` | `STUB_PLACK=up\|down` | up |

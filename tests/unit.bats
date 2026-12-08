@@ -14,7 +14,7 @@ setup() {
   sed -i "s#KOHA_SRC#$S/koha-src#" "$S/sites/kohadev/koha-conf.xml"
   export KHC_SITES=$S/sites KHC_APACHE=$S/apache KHC_LOGS=$S/logs KHC_FUNCTIONS=$ROOT/tests/stubs/koha-functions.sh
   export PATH="$ROOT/tests/stubs:$ROOT/tests/.cache/bin:$PATH" LANG=C.UTF-8
-  unset STUB_APACHE STUB_HTTP STUB_DB STUB_DB_VERSION STUB_PLACK NO_COLOR
+  unset STUB_APACHE STUB_HTTP STUB_DB STUB_DB_VERSION STUB_PLACK STUB_UID NO_COLOR
 }
 
 # Runs the tool with --json; $output is the report, $status the exit code.
@@ -91,10 +91,7 @@ site() { echo "$S/apache/sites-available/kohadev.conf"; }
 }
 
 @test "not root: a warning says some checks may be wrong" {
-  mkdir "$BATS_TEST_TMPDIR/bin"
-  printf '#!/bin/sh\ncase "$1" in -u) echo 1000 ;; -un) echo librarian ;; esac\n' > "$BATS_TEST_TMPDIR/bin/id"
-  chmod +x "$BATS_TEST_TMPDIR/bin/id"
-  PATH="$BATS_TEST_TMPDIR/bin:$PATH" hc
+  STUB_UID=1000 hc
   [ "$(st server.root)" = warn ]
   [[ $(field server.root detail) == *librarian* ]]
 }

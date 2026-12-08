@@ -17,13 +17,16 @@ jobs:
       - name: shellcheck
         run: >-
           shellcheck koha-health-check.sh checks/*.sh tests/fetch-tools.sh
-          tests/stubs/curl tests/stubs/pgrep tests/stubs/koha-mysql tests/stubs/koha-list tests/stubs/koha-functions.sh
+          tests/stubs/curl tests/stubs/pgrep tests/stubs/koha-mysql tests/stubs/koha-list tests/stubs/id tests/stubs/koha-functions.sh
       - name: Test tools (bats, jq; pinned and checksum-verified)
         run: |
           bash tests/fetch-tools.sh
           sudo apt-get install -y -qq xmlstarlet
-      - name: Unit tests
+      # Twice: the result must not depend on who runs it (the tool warns when it is not root; tests/stubs/id).
+      - name: Unit tests (as a normal user)
         run: tests/.cache/bats-core-1.11.1/bin/bats tests/unit.bats
+      - name: Unit tests (as root)
+        run: sudo tests/.cache/bats-core-1.11.1/bin/bats tests/unit.bats
 
   readme:
     name: Company introduction matches github.com/kohasolutions/.github/company/about.md
