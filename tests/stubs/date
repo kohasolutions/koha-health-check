@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Stand-in for date: only "which year, which month" is fixed (STUB_MONTH, December 2026), so the age of the fixture's
+# Koha does not change as time passes. Everything else is the real date.
+month=${STUB_MONTH:-26-12}
+case $* in
+  +%y) echo "${month%-*}" ;;
+  +%m) echo "${month#*-}" ;;
+  *) exec /usr/bin/date "$@" ;;
+esac

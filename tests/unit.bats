@@ -13,11 +13,15 @@ setup() {
   cp -r "$ROOT/tests/fixtures/server" "$S"
   sed -i "s#KOHA_SRC#$S/koha-src#" "$S/sites/kohadev/koha-conf.xml"
   export KHC_SITES=$S/sites KHC_APACHE=$S/apache KHC_LOGS=$S/logs KHC_FUNCTIONS=$ROOT/tests/stubs/koha-functions.sh
-  export KHC_VARLIB=$S/varlib KHC_ETC=$S/etc
+  export KHC_VARLIB=$S/varlib KHC_ETC=$S/etc KHC_SPOOL=$S/spool KHC_BACKUPS=$S/backups
+  export KHC_MEMINFO=$S/meminfo KHC_DISTRO_INFO=$S/distro-info
+  backup "$S/spool/kohadev/kohadev-2026-12-24.sql.gz" '1 hour ago'
   export PATH="$ROOT/tests/stubs:$ROOT/tests/.cache/bin:$PATH" LANG=C.UTF-8
   unset "${!STUB_@}" NO_COLOR
 }
 
+# A backup file of a believable size, written at a given time: backup FILE WHEN
+backup() { mkdir -p "$(dirname "$1")"; head -c 5000 /dev/zero >"$1"; touch -d "$2" "$1"; }
 # Runs the tool with --json; $output is the report, $status the exit code.
 hc() { run bash "$ROOT/koha-health-check.sh" --json "$@"; }
 # The status / a field of one finding: st plack.running · field plack.running fix
@@ -33,7 +37,8 @@ site() { echo "$S/apache/sites-available/kohadev.conf"; }
   [ "$(jq -r '[.results[].status] | unique | join(",")' <<<"$output")" = ok ]
   for id in koha.instances instance.config instance.enabled apache.running apache.modules web.opac web.staff \
     plack.running db.connect db.version search.engine search.index search.indexer search.queue jobs.worker \
-    jobs.waiting cron.running cron.files cron.recent mail.enabled mail.server mail.pending mail.failed; do
+    jobs.waiting cron.running cron.files cron.recent mail.enabled mail.server mail.pending mail.failed \
+    system.disk system.memory system.os koha.version logs.errors backup.recent; do
     [ "$(st $id)" = ok ] || { echo "missing or not ok: $id"; return 1; }
   done
 }
@@ -68,7 +73,7 @@ site() { echo "$S/apache/sites-available/kohadev.conf"; }
   hc
   STUB_DB=denied STUB_PLACK=down STUB_HTTP=500 hc
   STUB_ZEBRA=down STUB_INDEXER=down STUB_WORKER_DOWN=default STUB_CRON=down STUB_SMTP=7 STUB_PENDING=$'3\t2026-12-01' hc
-  STUB_ENGINE=Elasticsearch STUB_ES=000 STUB_ES_INDEXER=down hc
+  STUB_ENGINE=Elasticsearch STUB_ES=000 STUB_ES_INDEXER=down STUB_DISK=99 STUB_KERNEL='Out of memory: Killed process 1' hc
   after=$(cd "$S" && find . -type f -exec sha256sum {} + | sort; find "$S" -printf '%p %m %s\n' | sort)
   [ "$before" = "$after" ]
 }
@@ -523,6 +528,209 @@ KB=https://kohasolutions.com/knowledge-base
     [ "$(st "${case#*:}")" = warn ] || { echo "$case: $(st "${case#*:}")"; return 1; }
     [[ $(field "${case#*:}" title) == "Could not check"* ]] || { echo "$case"; return 1; }
   done
+}
+
+# ── System ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+@test "disk: 89 % passes, 90 % is a warning naming the disk, 97 % is a failure" {
+  STUB_DISK=89 hc
+  [ "$(st system.disk)" = ok ]
+  STUB_DISK=90 hc
+  [ "$(st system.disk)" = warn ]
+  [ "$(field system.disk detail)" = "/var: 90 % of its space used" ]
+  [[ $(field system.disk fix) == "sudo du -xh --max-depth=3 /var "* ]]
+  STUB_DISK=97 hc
+  [ "$(st system.disk)" = fail ]
+}
+
+@test "disk with room but no inodes left: a failure with the command that finds the small files" {
+  STUB_INODES=100 hc
+  [ "$(st system.disk)" = fail ]
+  [ "$(field system.disk detail)" = "/var: 100 % of its inodes used" ]
+  [[ $(field system.disk fix) == *--inodes* ]]
+}
+
+@test "df gives no answer: not checked, never a pass" {
+  STUB_DISK=none hc
+  [ "$(st system.disk)" = warn ]
+}
+
+@test "memory: 10 % available passes, 9 % is a warning; cache is not counted as used" {
+  sed -i 's/^MemAvailable:.*/MemAvailable: 400000 kB/' "$S/meminfo"
+  hc
+  [ "$(st system.memory)" = ok ]
+  sed -i 's/^MemAvailable:.*/MemAvailable: 390000 kB/' "$S/meminfo"
+  hc
+  [ "$(st system.memory)" = warn ]
+}
+
+@test "Linux killed a process for lack of memory: a warning that names it, even when memory is free now" {
+  STUB_KERNEL='Dec 23 kernel: Out of memory: Killed process 4242 (starman worker) total-vm:900kB' hc
+  [ "$(st system.memory)" = warn ]
+  [[ $(field system.memory detail) == "Last: Killed process 4242 (starman worker)"* ]]
+  STUB_KERNEL='kernel: Memory cgroup out of memory: Killed process 77 (mariadbd)' hc # a service at its own limit
+  [ "$(field system.memory detail)" = "Last: Killed process 77 (mariadbd)" ]
+}
+
+@test "no memory figures: not checked, never a pass" {
+  rm "$S/meminfo"
+  hc
+  [ "$(st system.memory)" = warn ]
+}
+
+@test "operating system: ended is a failure, ending within 90 days a warning; LTS date, not the first one" {
+  end() { sed -i -E "s/^(13,.*2028-08-09),[^,]*/\1,$(date -d "$1" +%F)/" "$S/distro-info/debian.csv"; }
+  end '2 days ago'; hc
+  [ "$(st system.os)" = fail ]
+  [ "$(field system.os kb)" = $KB/koha-supported-ubuntu-debian-versions ]
+  end '60 days'; hc
+  [ "$(st system.os)" = warn ]
+  end '100 days'; hc
+  [ "$(st system.os)" = ok ]
+}
+
+@test "operating system without distro-info-data: the built-in dates answer" {
+  rm -r "$S/distro-info"
+  printf 'PRETTY_NAME="Ubuntu 18.04.6 LTS"\nID=ubuntu\nVERSION_ID="18.04"\n' >"$S/etc/os-release"
+  hc
+  [ "$(st system.os)" = fail ]
+  [ "$(field system.os detail)" = "Ubuntu 18.04.6 LTS, since 2023-05-31." ]
+}
+
+@test "Ubuntu's list names a release '22.04 LTS': it is found by its number" {
+  printf 'version,codename,series,created,release,eol,eol-server,eol-esm\n22.04 LTS,Jammy,jammy,2021-10-14,2022-04-21,2020-01-01,2099-01-01,2099-01-01\n' >"$S/distro-info/ubuntu.csv"
+  printf 'PRETTY_NAME="Ubuntu 22.04"\nID=ubuntu\nVERSION_ID="22.04"\n' >"$S/etc/os-release"
+  hc
+  [ "$(field system.os detail)" = "Ubuntu 22.04, until 2099-01-01" ]
+}
+
+@test "an unknown Debian release, or another system: a warning, no invented date" {
+  sed -i 's/VERSION_ID.*/VERSION_ID="99"/' "$S/etc/os-release"
+  hc
+  [ "$(st system.os)" = warn ]
+  [[ $(field system.os fix) == *distro-info-data* ]]
+  sed -i 's/^ID=.*/ID=fedora/' "$S/etc/os-release"
+  hc
+  [[ $(field system.os title) == *"neither"* ]]
+}
+
+@test "Koha's age: 24 months passes, 25 is a warning" {
+  STUB_MONTH=28-05 hc
+  [ "$(st koha.version)" = ok ]
+  STUB_MONTH=28-06 hc
+  [ "$(st koha.version)" = warn ]
+  [ "$(field koha.version detail)" = "Koha 26.05.02.000, 25 months old." ]
+}
+
+@test "a development version of Koha (month 06 or 12): a warning" {
+  sed -i 's/26.05.02.000/26.06.00.057/' "$S/koha-src/Koha.pm"
+  hc
+  [ "$(st koha.version)" = warn ]
+  [[ $(field koha.version title) == *development* ]]
+}
+
+# ── Error logs ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+apache_line() { echo "[$(LC_ALL=C date -d "$1" '+%a %b %d %H:%M:%S.123456 %Y')] [cgi:error] [pid $RANDOM:tid 7] [client 192.0.2.$((RANDOM % 250)):5$RANDOM] $2"; }
+koha_line() { echo "[$(date -d "$1" '+%Y/%m/%d %H:%M:%S')] $2"; }
+
+@test "one error logged three times by different readers is one finding with its count, and no reader's address" {
+  for n in 1 2 3; do
+    apache_line '1 hour ago' "AH01215: stderr from /usr/share/koha/x.pl: Can't locate object method \"$((n > 0))\" at /usr/share/koha/x.pm line 15., referer: http://a/$n"
+  done >"$S/logs/kohadev/intranet-error.log"
+  hc
+  [ "$status" -eq 1 ]
+  [ "$(st logs.errors)" = warn ]
+  [ "$(field logs.errors detail)" = "3x Can't locate object method \"1\" at /usr/share/koha/x.pm line 15." ]
+  [[ $output != *192.0.2.* ]]
+  [ "$(field logs.errors fix)" = "sudo tail -n 50 $S/logs/kohadev/intranet-error.log" ]
+  [ "$(field logs.errors kb)" = $KB/koha-internal-server-error-500 ]
+}
+
+@test "the same error about different records is grouped" {
+  { koha_line '1 hour ago' "[WARN] DBD::mysql::st execute failed: Duplicate entry '1041' for key"
+    koha_line '1 hour ago' "[WARN] DBD::mysql::st execute failed: Duplicate entry '2042' for key"; } >"$S/logs/kohadev/opac-error.log"
+  hc
+  [ "$(field logs.errors detail)" = "2x DBD::mysql::st execute failed: Duplicate entry 'N' for key" ]
+}
+
+@test "errors older than a day are not reported, in both date formats, with the undated line that follows them" {
+  { koha_line '2 days ago' "[ERROR] old"; echo "Can't open old thing"; } >"$S/logs/kohadev/opac-error.log"
+  apache_line '25 hours ago' "Can't open old thing" >"$S/logs/kohadev/intranet-error.log"
+  hc
+  [ "$(st logs.errors)" = ok ]
+  koha_line '23 hours ago' "[ERROR] new" >>"$S/logs/kohadev/opac-error.log"
+  hc
+  [ "$(field logs.errors detail)" = "1x new" ]
+}
+
+@test "Plack's undated lines count while its log is being written, not when it is old" {
+  echo "Can't open /var/log/x (Permission denied) at File.pm line 3." >"$S/logs/kohadev/plack-error.log"
+  hc
+  [ "$(st logs.errors)" = warn ]
+  touch -d '2 days ago' "$S/logs/kohadev/plack-error.log"
+  hc
+  [ "$(st logs.errors)" = ok ]
+}
+
+@test "harmless Perl warnings, and errors with a check of their own, are not reported here" {
+  { apache_line '1 hour ago' 'AH01215: stderr from /x.pl: Use of uninitialized value $a in concatenation at /x.pm line 3.'
+    apache_line '1 hour ago' 'DBD::mysql::st execute failed: MySQL server has gone away'; } >"$S/logs/kohadev/intranet-error.log"
+  hc
+  [ "$(st logs.errors)" = ok ]
+  [ "$(st db.gone_away)" = warn ]
+}
+
+@test "many kinds of error: the five most frequent, then how many more" {
+  { for w in a b c d e f g; do koha_line '1 hour ago' "[ERROR] kind $w"; done; koha_line '1 hour ago' "[ERROR] kind g"; } >"$S/logs/kohadev/opac-error.log"
+  hc
+  [[ $(field logs.errors detail) == "2x kind g"* ]]
+  [[ $(field logs.errors detail) == *"… and 2 more" ]]
+}
+
+# ── Backups ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+@test "no backup: a failure with koha-dump" {
+  rm -r "$S/spool"
+  hc
+  [ "$(st backup.recent)" = fail ]
+  [[ $(field backup.recent fix) == "sudo koha-dump kohadev"* ]]
+  [ "$(field backup.recent kb)" = $KB/koha-backup-and-restore-koha-dump ]
+}
+
+@test "backup age: 47 hours passes, 3 days is a warning, 8 days a failure" {
+  B=$S/spool/kohadev/kohadev-2026-12-24.sql.gz
+  backup "$B" '47 hours ago'; hc
+  [ "$(st backup.recent)" = ok ]
+  backup "$B" '3 days ago'; hc
+  [ "$(st backup.recent)" = warn ]
+  [[ $(field backup.recent title) == *"3 days old"* ]]
+  backup "$B" '8 days ago'; hc
+  [ "$(st backup.recent)" = fail ]
+}
+
+@test "a fresh copy of the configuration does not hide an old database backup" {
+  backup "$S/spool/kohadev/kohadev-2026-12-24.sql.gz" '8 days ago'
+  backup "$S/spool/kohadev/kohadev-2026-12-24.tar.gz" '1 hour ago'
+  hc
+  [ "$(st backup.recent)" = fail ]
+}
+
+@test "the newest backup is an empty dump: a failure, although an older good one exists" {
+  head -c 20 /dev/zero >"$S/spool/kohadev/kohadev-2026-12-25.sql.gz"
+  hc
+  [ "$(st backup.recent)" = fail ]
+  [ "$(field backup.recent title)" = "The newest backup is empty" ]
+}
+
+@test "backups in <backupdir>, and koha-backup's encrypted archives, are found too" {
+  rm -r "$S/spool"
+  backup "$S/backups/kohadev/kohadev-2026-12-24T010203Z.tar.age" '1 hour ago'; hc
+  [ "$(st backup.recent)" = ok ]
+  rm -r "$S/backups"
+  sed -i "s#<config>#<config><backupdir>$S/elsewhere</backupdir>#" "$S/sites/kohadev/koha-conf.xml"
+  backup "$S/elsewhere/kohadev-2026-12-24.sql.gz" '1 hour ago'; hc
+  [ "$(st backup.recent)" = ok ]
 }
 
 # ── Helpers ──────────────────────────────────────────────────────────────────────────────────────────────────────

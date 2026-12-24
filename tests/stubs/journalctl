@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Stand-in for journalctl -k: the kernel's messages are STUB_KERNEL.
+[ -z "${STUB_KERNEL:-}" ] || printf '%s\n' "$STUB_KERNEL"

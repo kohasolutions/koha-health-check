@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Stand-in for df -P (space) and df -Pi (inodes) on a server with / and /var. STUB_DISK and STUB_INODES are the
+# percent used on /var; STUB_DISK=none: df gives no answer.
+[ "${STUB_DISK:-}" != none ] || exit 1
+echo "Filesystem 1024-blocks Used Available Capacity Mounted on"
+if [ "$1" = -Pi ]; then
+  echo "/dev/a 100 1 99 1% /"
+  echo "/dev/b 100 1 99 ${STUB_INODES:-5}% /var"
+  echo "/dev/c 0 0 0 - /tmp"
+else
+  echo "/dev/a 100 1 99 40% /"
+  echo "/dev/b 100 1 99 ${STUB_DISK:-50}% /var"
+  echo "/dev/b 100 1 99 ${STUB_DISK:-50}% /var"
+fi

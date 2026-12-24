@@ -10,6 +10,9 @@
 # It is READ-ONLY. It never starts, stops, writes or repairs anything; every fix is printed for a person to run.
 # How it is built and why: docs/DESIGN.md. Adding a check: one file in checks/ (see "Adding a check" there).
 #
+#: Tool | `server.root` | the tool is not run as root, so some files cannot be read (⚠) |
+#: Tool | `instance.exists` | the instance named on the command line does not exist |
+#
 # Copyright (c) 2026 Koha Solutions. MIT licence (see LICENSE).
 
 set -uo pipefail # no -e: a check that fails is a finding to report, not a reason to stop
@@ -23,7 +26,11 @@ KHC_KB=https://kohasolutions.com/knowledge-base
 : "${KHC_APACHE:=/etc/apache2}"
 : "${KHC_LOGS:=/var/log/koha}"
 : "${KHC_VARLIB:=/var/lib/koha}"
-: "${KHC_ETC:=/etc}" # cron.d, cron.daily, cron.hourly, default
+: "${KHC_ETC:=/etc}" # cron.d, cron.daily, cron.hourly, default, os-release
+: "${KHC_SPOOL:=/var/spool/koha}"
+: "${KHC_BACKUPS:=/var/backups/koha}"
+: "${KHC_MEMINFO:=/proc/meminfo}"
+: "${KHC_DISTRO_INFO:=/usr/share/distro-info}"
 : "${KHC_FUNCTIONS:=/usr/share/koha/bin/koha-functions.sh}"
 : "${KHC_TIMEOUT:=15}" # seconds any one external command may take
 
@@ -119,7 +126,7 @@ khc_has_koha_functions() { [ -r "$KHC_FUNCTIONS" ]; }
 json_str() { # a JSON string literal (RFC 8259 escapes; other control characters dropped)
   local s=$1
   s=${s//\\/\\\\} s=${s//\"/\\\"} s=${s//$'\n'/\\n} s=${s//$'\r'/\\r} s=${s//$'\t'/\\t}
-  s=$(tr -d '\000-\010\013\014\016-\037' <<<"$s")
+  s=${s//[[:cntrl:]]/} # in bash itself: a process per field made a report take seconds
   printf '"%s"' "$s"
 }
 
