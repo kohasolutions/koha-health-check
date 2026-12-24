@@ -1,13 +1,30 @@
 #!/usr/bin/env bash
-# Stand-in for koha-mysql INSTANCE -N -B -e SQL: answers the two SELECTs the checks send, or fails like MySQL does.
+# Stand-in for koha-mysql INSTANCE -N -B -e SQL: answers the SELECTs the checks send, or fails like MySQL does.
+# STUB_SQL_ERROR=text makes only the questions containing that text fail.
 case ${STUB_DB:-up} in
   denied) echo "ERROR 1045 (28000): Access denied for user 'koha_$1'@'localhost' (using password: YES)" >&2; exit 1 ;;
   hang) sleep 30 ;;
   down) echo "ERROR 2002 (HY000): Can't connect to local server through socket '/run/mysqld/mysqld.sock' (2)" >&2; exit 1 ;;
 esac
 sql=${*: -1}
+if [ -n "${STUB_SQL_ERROR:-}" ] && [[ $sql == *"$STUB_SQL_ERROR"* ]]; then
+  echo "ERROR 1146 (42S02): Table 'koha_kohadev.example' doesn't exist" >&2
+  exit 1
+fi
+[ -z "${STUB_SQL_LOG:-}" ] || printf '%s\n' "$sql" >>"$STUB_SQL_LOG"
+none=$'0\tNULL'
 case $sql in
-  *VERSION*) echo "10.11.6-MariaDB-0+deb12u1" ;;
+  *"VERSION()"*) echo "10.11.6-MariaDB-0+deb12u1" ;;
+  *SearchEngine*) echo "${STUB_ENGINE:-Zebra}" ;;
+  *CronjobLog*) echo "${STUB_CRONLOG:-1}" ;;
+  *CRONJOBS*) echo "${STUB_CRON_HOURS:-0}" ;;
+  *"FROM biblio") echo "${STUB_BIBLIOS:-1000}" ;;
+  *"FROM zebraqueue"*) echo "${STUB_ZEBRAQUEUE:-$none}" ;;
+  *"queue = 'elastic_index'"*) echo "${STUB_ES_QUEUE:-$none}" ;;
+  *"queue <> 'elastic_index'"*) [ -z "${STUB_JOBS:-}" ] || echo "$STUB_JOBS" ;;
+  *"FROM smtp_servers"*) [ -z "${STUB_SMTP_ROW:-}" ] || echo "$STUB_SMTP_ROW" ;;
+  *"status = 'pending'"*) echo "${STUB_PENDING:-$none}" ;;
+  *"status = 'failed'"*) [ -z "${STUB_FAILED:-}" ] || echo "$STUB_FAILED" ;;
   *systempreferences*) echo "${STUB_DB_VERSION:-26.0502000}" ;;
   *) echo "unexpected SQL in test: $sql" >&2; exit 1 ;;
 esac

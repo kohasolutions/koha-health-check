@@ -1,0 +1,2 @@
+#!/bin/sh
+koha-foreach --chdir --enabled /usr/share/koha/bin/cronjobs/fines.pl

@@ -1,11 +1,27 @@
 <yazgfs>
 <!-- A trimmed koha-conf.xml: only the elements koha-health-check reads. -->
+<listen id="biblioserver" >unix:/var/run/koha/kohadev/bibliosocket</listen>
+<serverinfo id="biblioserver">
+ <user>kohauser</user>
+ <password>not-a-real-zebra-password</password>
+</serverinfo>
 <config>
  <database>koha_kohadev</database>
  <hostname>localhost</hostname>
  <port>3306</port>
  <user>koha_kohadev</user>
  <pass>not-a-real-password</pass>
+ <biblioserver>biblios</biblioserver>
+ <timezone></timezone>
+ <elasticsearch>
+  <server>localhost:9200</server>
+  <index_name>koha_kohadev</index_name>
+ </elasticsearch>
+ <smtp_server>
+  <host>localhost</host>
+  <port>25</port>
+  <ssl_mode>disabled</ssl_mode>
+ </smtp_server>
  <intranetdir>KOHA_SRC</intranetdir>
 </config>
 </yazgfs>

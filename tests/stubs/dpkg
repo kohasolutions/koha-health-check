@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Stand-in for dpkg -S FILE: the package that owns the file, or (STUB_DPKG=none) none does.
+[ "${STUB_DPKG:-}" != none ] || exit 1
+echo "koha-core: $2"

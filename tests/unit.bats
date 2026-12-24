@@ -13,8 +13,9 @@ setup() {
   cp -r "$ROOT/tests/fixtures/server" "$S"
   sed -i "s#KOHA_SRC#$S/koha-src#" "$S/sites/kohadev/koha-conf.xml"
   export KHC_SITES=$S/sites KHC_APACHE=$S/apache KHC_LOGS=$S/logs KHC_FUNCTIONS=$ROOT/tests/stubs/koha-functions.sh
+  export KHC_VARLIB=$S/varlib KHC_ETC=$S/etc
   export PATH="$ROOT/tests/stubs:$ROOT/tests/.cache/bin:$PATH" LANG=C.UTF-8
-  unset STUB_APACHE STUB_HTTP STUB_DB STUB_DB_VERSION STUB_PLACK STUB_UID NO_COLOR
+  unset "${!STUB_@}" NO_COLOR
 }
 
 # Runs the tool with --json; $output is the report, $status the exit code.
@@ -31,7 +32,8 @@ site() { echo "$S/apache/sites-available/kohadev.conf"; }
   [ "$status" -eq 0 ]
   [ "$(jq -r '[.results[].status] | unique | join(",")' <<<"$output")" = ok ]
   for id in koha.instances instance.config instance.enabled apache.running apache.modules web.opac web.staff \
-    plack.running db.connect db.version; do
+    plack.running db.connect db.version search.engine search.index search.indexer search.queue jobs.worker \
+    jobs.waiting cron.running cron.files cron.recent mail.enabled mail.server mail.pending mail.failed; do
     [ "$(st $id)" = ok ] || { echo "missing or not ok: $id"; return 1; }
   done
 }
@@ -65,6 +67,8 @@ site() { echo "$S/apache/sites-available/kohadev.conf"; }
   before=$(cd "$S" && find . -type f -exec sha256sum {} + | sort; find "$S" -printf '%p %m %s\n' | sort)
   hc
   STUB_DB=denied STUB_PLACK=down STUB_HTTP=500 hc
+  STUB_ZEBRA=down STUB_INDEXER=down STUB_WORKER_DOWN=default STUB_CRON=down STUB_SMTP=7 STUB_PENDING=$'3\t2026-12-01' hc
+  STUB_ENGINE=Elasticsearch STUB_ES=000 STUB_ES_INDEXER=down hc
   after=$(cd "$S" && find . -type f -exec sha256sum {} + | sort; find "$S" -printf '%p %m %s\n' | sort)
   [ "$before" = "$after" ]
 }
@@ -275,6 +279,250 @@ EOF
   hc
   [ "$(st db.gone_away)" = warn ]
   [ "$(field db.gone_away kb)" = https://kohasolutions.com/knowledge-base/koha-mysql-server-gone-away ]
+}
+
+# ── Search: Zebra ────────────────────────────────────────────────────────────────────────────────────────────────
+
+KB=https://kohasolutions.com/knowledge-base
+
+@test "Zebra stopped: a failure with the start command, and its index is not judged" {
+  STUB_ZEBRA=down hc
+  [ "$status" -eq 2 ]
+  [ "$(st search.engine)" = fail ]
+  [[ $(field search.engine fix) == "sudo koha-zebra --start kohadev"* ]]
+  [ "$(field search.engine kb)" = $KB/koha-rebuild-zebra-index ]
+  [ -z "$(st search.index)" ]
+}
+
+@test "Zebra index empty while the catalogue has records: a failure with the rebuild command" {
+  STUB_ZEBRA_COUNT=0 hc
+  [ "$(st search.index)" = fail ]
+  [ "$(field search.index detail)" = "0 of 1000 records are indexed." ]
+  [ "$(field search.index fix)" = "sudo koha-rebuild-zebra -f -v kohadev" ]
+}
+
+@test "a new library with no records: an empty index is right, not a failure" {
+  STUB_ZEBRA_COUNT=0 STUB_BIBLIOS=0 hc
+  [ "$(st search.index)" = ok ]
+}
+
+@test "part of the catalogue not indexed: a warning below 90 %, nothing at 90 %" {
+  STUB_ZEBRA_COUNT=899 hc
+  [ "$(st search.index)" = warn ]
+  STUB_ZEBRA_COUNT=900 hc
+  [ "$(st search.index)" = ok ]
+}
+
+@test "Zebra gives no count: a warning that says so, never a pass" {
+  STUB_ZEBRA_COUNT=none hc
+  [ "$(st search.index)" = warn ]
+  [[ $(field search.index title) == *"did not say"* ]]
+}
+
+@test "Zebra indexer stopped: a failure" {
+  STUB_INDEXER=down hc
+  [ "$(st search.indexer)" = fail ]
+  [ "$(field search.indexer fix)" = "sudo koha-indexer --start kohadev" ]
+}
+
+@test "a server that indexes from cron (USE_INDEXER_DAEMON=no) is not told its daemon is down" {
+  echo 'USE_INDEXER_DAEMON="no"' >"$S/etc/default/koha-common"
+  STUB_INDEXER=down hc
+  [ -z "$(st search.indexer)" ]
+  [ "$(st search.queue)" = ok ]
+}
+
+@test "records waiting over an hour for the index: a warning with how many and since when" {
+  STUB_ZEBRAQUEUE=$'42\t2026-12-01 08:00:00' hc
+  [ "$(st search.queue)" = warn ]
+  [[ $(field search.queue title) == 42* ]]
+  [ "$(field search.queue detail)" = "Oldest: 2026-12-01 08:00:00" ]
+}
+
+# ── Search: Elasticsearch ────────────────────────────────────────────────────────────────────────────────────────
+
+@test "Elasticsearch healthy: every search check passes and Zebra is not asked" {
+  STUB_ENGINE=Elasticsearch STUB_ZEBRA=down STUB_INDEXER=down hc
+  [ "$status" -eq 0 ]
+  [[ $(field search.engine title) == Elasticsearch* ]]
+  [ "$(st search.index)" = ok ]
+}
+
+@test "Elasticsearch does not answer: a failure naming the node, without its password" {
+  sed -i 's#<server>localhost:9200#<server>https://elastic:s3cret@es.example.org:9200#' "$S/sites/kohadev/koha-conf.xml"
+  STUB_ENGINE=Elasticsearch STUB_ES=000 hc
+  [ "$(st search.engine)" = fail ]
+  [[ $(field search.engine detail) == *es.example.org:9200* ]]
+  [[ $output != *s3cret* ]]
+  [ "$(field search.engine kb)" = $KB/koha-elasticsearch-setup ]
+}
+
+@test "Elasticsearch: one answering node of a cluster is enough" {
+  sed -i 's#<server>localhost:9200</server>#<server>es1:9200</server><server>es2:9200</server>#' "$S/sites/kohadev/koha-conf.xml"
+  STUB_ENGINE=Elasticsearch STUB_ES_ASKED='url = "http://es2:9200/koha_kohadev_biblios/_count"' hc
+  [ "$(st search.engine)" = ok ]
+}
+
+@test "Elasticsearch login and HTTPS come from koha-conf.xml" {
+  sed -i 's#<index_name>#<userinfo>elastic:pa"ss</userinfo><use_https>1</use_https>&#' "$S/sites/kohadev/koha-conf.xml"
+  STUB_ENGINE=Elasticsearch STUB_ES_ASKED=$'user = "elastic:pa\\"ss"\nurl = "https://localhost:9200/' hc
+  [ "$(st search.engine)" = ok ]
+}
+
+@test "Elasticsearch refuses the login: a failure pointing at userinfo" {
+  STUB_ENGINE=Elasticsearch STUB_ES=401 hc
+  [ "$(st search.engine)" = fail ]
+  [[ $(field search.engine fix) == *userinfo* ]]
+}
+
+@test "Elasticsearch answers an error: a failure with the code" {
+  STUB_ENGINE=Elasticsearch STUB_ES=503 hc
+  [ "$(st search.engine)" = fail ]
+  [[ $(field search.engine title) == *"HTTP 503"* ]]
+}
+
+@test "Elasticsearch has no index: a failure with the rebuild command" {
+  STUB_ENGINE=Elasticsearch STUB_ES=404 hc
+  [ "$(st search.index)" = fail ]
+  [ "$(field search.index fix)" = "sudo koha-elasticsearch --rebuild -d -v kohadev" ]
+}
+
+@test "Elasticsearch chosen but not configured: a failure" {
+  sed -i '/<elasticsearch>/,/<\/elasticsearch>/d' "$S/sites/kohadev/koha-conf.xml"
+  STUB_ENGINE=Elasticsearch hc
+  [ "$(st search.engine)" = fail ]
+  [[ $(field search.engine title) == *"does not say where"* ]]
+}
+
+@test "Elasticsearch indexer stopped, and its jobs waiting: a failure and a warning" {
+  STUB_ENGINE=Elasticsearch STUB_ES_INDEXER=down STUB_ES_QUEUE=$'7\t2026-12-01 08:00:00' hc
+  [ "$(st search.indexer)" = fail ]
+  [ "$(field search.indexer fix)" = "sudo koha-es-indexer --start kohadev" ]
+  [ "$(st search.queue)" = warn ]
+}
+
+# ── Background jobs ──────────────────────────────────────────────────────────────────────────────────────────────
+
+@test "one of the two workers stopped: a failure naming exactly that queue" {
+  STUB_WORKER_DOWN=long_tasks hc
+  [ "$(st jobs.worker)" = fail ]
+  [ "$(field jobs.worker detail)" = "Not running for: long_tasks" ]
+  [[ $(field jobs.worker fix) == "sudo koha-worker --all-queues --restart kohadev"* ]]
+  [ "$(field jobs.worker kb)" = $KB/koha-background-jobs-stuck-new ]
+}
+
+@test "jobs waiting over an hour: a warning per queue" {
+  STUB_JOBS=$'default\t3\t2026-12-01 08:00:00\nlong_tasks\t1\t2026-12-02 09:00:00' hc
+  [ "$status" -eq 1 ]
+  [ "$(st jobs.waiting)" = warn ]
+  [ "$(field jobs.waiting detail)" = $'queue default: 3 waiting, oldest 2026-12-01 08:00:00\nqueue long_tasks: 1 waiting, oldest 2026-12-02 09:00:00' ]
+}
+
+@test "\"an hour ago\" is counted in the instance's own time zone, as Koha writes it" {
+  sed -i 's#<timezone></timezone>#<timezone>Pacific/Kiritimati</timezone>#' "$S/sites/kohadev/koha-conf.xml"
+  STUB_SQL_LOG=$BATS_TEST_TMPDIR/sql hc
+  asked=$(grep -oE "enqueued_on < '[^']+'" "$BATS_TEST_TMPDIR/sql" | head -n 1 | cut -d"'" -f2)
+  want=$(TZ=Pacific/Kiritimati date -d '1 hour ago' +%s)
+  got=$(TZ=Pacific/Kiritimati date -d "$asked" +%s)
+  [ $((want - got)) -ge 0 ] && [ $((want - got)) -lt 60 ]
+}
+
+# ── Cron ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+@test "cron stopped: a failure with the start command" {
+  STUB_CRON=down hc
+  [ "$(st cron.running)" = fail ]
+  [ "$(field cron.running fix)" = "sudo systemctl enable --now cron" ]
+  [ "$(field cron.running kb)" = $KB/koha-cron-jobs-explained ]
+}
+
+@test "a schedule file missing: a failure naming exactly that file" {
+  rm "$S/etc/cron.d/koha-common"
+  hc
+  [ "$(st cron.files)" = fail ]
+  [ "$(field cron.files detail)" = "Missing or empty: $S/etc/cron.d/koha-common" ]
+  [[ $(field cron.files fix) == *"--force-confmiss koha-core "* ]] # the owner dpkg names
+  STUB_DPKG=none hc
+  [[ $(field cron.files fix) == *"--force-confmiss koha-common "* ]]
+}
+
+@test "the daily script not executable (cron skips it silently): a failure with chmod" {
+  chmod 644 "$S/etc/cron.daily/koha-common"
+  hc
+  [ "$(st cron.files)" = fail ]
+  [ "$(field cron.files fix)" = "sudo chmod 755 $S/etc/cron.daily/koha-common" ]
+}
+
+@test "scheduled jobs last ran 24 hours ago: fine; 25: a warning" {
+  STUB_CRON_HOURS=24 hc
+  [ "$(st cron.recent)" = ok ]
+  STUB_CRON_HOURS=25 hc
+  [ "$(st cron.recent)" = warn ]
+  [[ $(field cron.recent title) == *"25 hours"* ]]
+}
+
+@test "CronjobLog on with nothing in it: a warning; off: nothing is claimed" {
+  STUB_CRON_HOURS=NULL hc
+  [ "$(st cron.recent)" = warn ]
+  STUB_CRON_HOURS=NULL STUB_CRONLOG=0 hc
+  [ -z "$(st cron.recent)" ]
+}
+
+# ── Mail ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+@test "sending switched off: one warning; the waiting notices are not reported as a second problem" {
+  rm "$S/varlib/kohadev/email.enabled"
+  STUB_PENDING=$'9\t2026-12-01 08:00:00' hc
+  [ "$(st mail.enabled)" = warn ]
+  [ "$(field mail.enabled fix)" = "sudo koha-email-enable kohadev" ]
+  [ -z "$(st mail.pending)" ]
+}
+
+@test "mail server refused, unknown name, timeout: a failure that says which" {
+  for case in "7:nothing answers" "6:name is not known" "28:no answer in time" "35:does not speak SSL"; do
+    STUB_SMTP=${case%%:*} hc
+    [ "$(st mail.server)" = fail ]
+    [[ $(field mail.server detail) == *"localhost:25"*"${case#*:}"* ]] || { echo "$case"; return 1; }
+  done
+  [ "$(field mail.server kb)" = $KB/koha-smtp-configuration ]
+}
+
+@test "a mail server that answers but dislikes the greeting still counts as answering" {
+  STUB_SMTP=8 hc
+  [ "$(st mail.server)" = ok ]
+}
+
+@test "the mail server: the database default first, then koha-conf.xml, then localhost:25" {
+  sed -i '/<smtp_server>/,/<\/smtp_server>/s#<host>localhost#<host>conf.example.org#' "$S/sites/kohadev/koha-conf.xml"
+  STUB_SMTP_ROW=$'db.example.org\t465\tssl' STUB_SMTP_URL=smtps://db.example.org:465 hc
+  [ "$(st mail.server)" = ok ]
+  STUB_SMTP_URL=smtp://conf.example.org:25 hc
+  [ "$(st mail.server)" = ok ]
+  sed -i '/<smtp_server>/,/<\/smtp_server>/d' "$S/sites/kohadev/koha-conf.xml"
+  STUB_SMTP_URL=smtp://localhost:25 hc
+  [ "$(st mail.server)" = ok ]
+}
+
+@test "notices waiting over an hour: a warning with how many and since when" {
+  STUB_PENDING=$'9\t2026-12-01 08:00:00' hc
+  [ "$(st mail.pending)" = warn ]
+  [[ $(field mail.pending title) == 9* ]]
+  [ "$(field mail.pending detail)" = "Oldest: 2026-12-01 08:00:00" ]
+}
+
+@test "notices failed: a warning with the count for each reason" {
+  STUB_FAILED=$'SENDMAIL\t12\nMISSING_SMS\t2' hc
+  [ "$(st mail.failed)" = warn ]
+  [ "$(field mail.failed detail)" = $'SENDMAIL: 12\nMISSING_SMS: 2' ]
+}
+
+@test "a question the database refuses is reported as not checked, never as a pass" {
+  for case in "SearchEngine:search.engine" "FROM biblio:search.index" "zebraqueue:search.queue" "background_jobs:jobs.waiting" \
+    "CRONJOBS:cron.recent" "smtp_servers:mail.server" "'pending':mail.pending" "'failed':mail.failed"; do
+    STUB_SQL_ERROR=${case%:*} hc
+    [ "$(st "${case#*:}")" = warn ] || { echo "$case: $(st "${case#*:}")"; return 1; }
+    [[ $(field "${case#*:}" title) == "Could not check"* ]] || { echo "$case"; return 1; }
+  done
 }
 
 # ── Helpers ──────────────────────────────────────────────────────────────────────────────────────────────────────

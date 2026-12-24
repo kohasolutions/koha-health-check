@@ -1,6 +1,20 @@
 #!/usr/bin/env bash
-# Stand-in for curl -w '%{http_code}': prints the code the test chose for the port in the URL.
+# Stand-in for the three ways the checks use curl.
 url=${*: -1}
+case $url in
+  smtp://* | smtps://*) # the mail server: STUB_SMTP is curl's exit code; STUB_SMTP_URL, if set, must be the one asked
+    [ -z "${STUB_SMTP_URL:-}" ] || [ "$url" = "$STUB_SMTP_URL" ] || exit 6
+    exit "${STUB_SMTP:-0}" ;;
+  -) # Elasticsearch: URL and login arrive on stdin. STUB_ES is the HTTP code (000: no answer), STUB_ES_COUNT the count
+    asked=$(cat)
+    [ -z "${STUB_ES_ASKED:-}" ] || [[ $asked == *"$STUB_ES_ASKED"* ]] || { printf '\n000'; exit 7; }
+    code=${STUB_ES:-200}
+    [ "$code" = 200 ] && printf '{"count":%s,"_shards":{"total":1}}' "${STUB_ES_COUNT:-1000}"
+    printf '\n%s' "$code"
+    [ "$code" != 000 ] || exit 7
+    exit 0 ;;
+esac
+# A Koha page, -w '%{http_code}': prints the code the test chose for the port in the URL.
 port=$(sed -E 's#^[a-z]+://[^:/]+:([0-9]+).*#\1#' <<<"$url")
 var=STUB_HTTP_$port
 code=${!var:-${STUB_HTTP:-200}}

@@ -1,3 +1,7 @@
 #!/usr/bin/env bash
-# Stand-in for pgrep: "is Apache running?" answers from STUB_APACHE.
-[ "${STUB_APACHE:-up}" = up ]
+# Stand-in for pgrep -x NAME: is Apache (STUB_APACHE) or cron (STUB_CRON) running?
+case ${*: -1} in
+  apache2) [ "${STUB_APACHE:-up}" = up ] ;;
+  cron) [ "${STUB_CRON:-up}" = up ] ;;
+  *) exit 1 ;;
+esac

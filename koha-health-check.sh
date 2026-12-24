@@ -22,6 +22,8 @@ KHC_KB=https://kohasolutions.com/knowledge-base
 : "${KHC_SITES:=/etc/koha/sites}"
 : "${KHC_APACHE:=/etc/apache2}"
 : "${KHC_LOGS:=/var/log/koha}"
+: "${KHC_VARLIB:=/var/lib/koha}"
+: "${KHC_ETC:=/etc}" # cron.d, cron.daily, cron.hourly, default
 : "${KHC_FUNCTIONS:=/usr/share/koha/bin/koha-functions.sh}"
 : "${KHC_TIMEOUT:=15}" # seconds any one external command may take
 
@@ -91,6 +93,24 @@ khc_log_grep() { # instance regex [lines=2000] log-name…
 
 # Koha's own numeric version, the rule of Koha::Installer::TransformToNum: 26.05.02.000 → 26.0502000.
 khc_version_num() { sed -E 's/^([^.]*\.[^.]*)\.([^.]*)\.([^.]*)$/\1\2\3/' <<<"$1"; }
+
+# Ask the instance's database. The rows go to KHC_ANSWER (tab-separated, no header). If the question fails, that is
+# reported as a warning under ID and the function returns 1: "could not check" must never read as "all is well".
+# Not called in $( ), where the finding would be lost with the subshell.
+KHC_ANSWER=''
+khc_query() { # instance id what-was-asked sql
+  if KHC_ANSWER=$(khc_sql "$1" "$4" 2>&1); then return 0; fi
+  khc_result warn "$2" "Could not check $3" "$(head -n 1 <<<"$KHC_ANSWER" | cut -c1-200)"
+  return 1
+}
+
+# A past moment as Koha writes it: in the instance's own time zone (koha-conf.xml), else the server's.
+# khc_ago mylib '1 hour' → 2026-12-08 13:05:00
+khc_ago() {
+  local tz
+  tz=$(khc_conf "$1" config/timezone)
+  if [ -n "$tz" ]; then TZ=$tz date -d "$2 ago" '+%F %T'; else date -d "$2 ago" '+%F %T'; fi
+}
 
 khc_has_koha_functions() { [ -r "$KHC_FUNCTIONS" ]; }
 

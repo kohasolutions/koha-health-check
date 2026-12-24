@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Stand-in for yaz-client: answers a search with STUB_ZEBRA_COUNT hits (none = Zebra does not answer), but only if
+# the login, the socket and the "all records" query are the ones Koha's Zebra expects.
+asked=$(cat)
+[[ $asked == *"auth kohauser/not-a-real-zebra-password"* ]] || exit 1
+[[ $asked == *"open unix:/var/run/koha/kohadev/bibliosocket"* ]] || exit 1
+[[ $asked == *"base biblios"* && $asked == *"1=_ALLRECORDS @attr 2=103"* ]] || exit 1
+[ "${STUB_ZEBRA_COUNT:-1000}" = none ] || echo "Number of hits: ${STUB_ZEBRA_COUNT:-1000}, setno 1"
