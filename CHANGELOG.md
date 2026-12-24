@@ -11,4 +11,7 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
 - Checks: Koha installed and its instances; `koha-conf.xml`; instance enabled; Apache running and its modules; OPAC
   and staff sites answer (ports and host names read from the instance's Apache file); Plack enabled, running,
   `proxy_http`, recent 502s; database connection, pending database updates, "MySQL server has gone away".
-- 36 unit tests on a fixture server, one or more for every verdict.
+- Checks: search (Zebra or Elasticsearch running, the index compared with the catalogue, the indexer and its queue);
+  background job workers and jobs waiting at "New"; cron, Koha's schedule files and when they last ran; mail (sending
+  switched on, the mail server answers, notices waiting or failed).
+- 68 unit tests on a fixture server, one or more for every verdict.

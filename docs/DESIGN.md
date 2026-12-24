@@ -14,7 +14,7 @@ How that is kept true, rather than just stated:
 
 | Guard | Where |
 |---|---|
-| Checks only read files and ask questions: `SELECT`, `curl` to 127.0.0.1, process and service status | every file in `checks/` |
+| Checks only read files and ask questions: `SELECT`, `curl` to 127.0.0.1, a record count from the search engine, a greeting to the mail server (no login, no message), process and service status | every file in `checks/` |
 | No check calls a Koha command that writes (`koha-plack --start`, `koha-upgrade-schema` …); those appear only inside the *fix* text | review rule, see §6 |
 | Unit test: the fixture server's every file, mode and size is identical before and after a run, including a run where everything fails | `tests/unit.bats` "the tool changes nothing" |
 | Live test (B4): the database and `/etc/koha` are diffed before and after a run on a real Koha | `tests/live.sh` |
@@ -27,6 +27,10 @@ checks/10-instances.sh    one area per file; files run in name order
 checks/20-web.sh
 checks/30-plack.sh
 checks/40-database.sh
+checks/50-search.sh
+checks/60-jobs.sh
+checks/70-cron.sh
+checks/80-mail.sh
 ```
 
 A check file registers functions and the engine decides when to call them:
@@ -64,6 +68,9 @@ The checks follow Koha's own logic wherever Koha has it, so the tool agrees with
 | Is the instance enabled? Is Plack switched on? | the `Include` lines in the instance's Apache file | exactly the lines `koha-enable` / `koha-plack --enable` write |
 | Can Koha reach its database? | `koha-mysql <instance>` | the same user, password, host and TLS settings Koha uses |
 | Are database updates pending? | `$VERSION` in `Koha.pm` through Koha's `TransformToNum` rule, against `systempreferences.Version` | that is the comparison Koha makes before it shows the update screen |
+| How many records can searches find? | the search engine itself (`yaz-client` for Zebra, `_count` for Elasticsearch), against `biblio` | index files can exist and still be empty or half built |
+| Which mail server? | the default in `smtp_servers`, else `koha-conf.xml`, else localhost:25 | the order of `Koha::SMTP::Servers::get_default` |
+| Has a job waited an hour? | "an hour ago" in the instance's `<timezone>` (`khc_ago`) | Koha writes job and notice times in that zone, which may not be the server's |
 | Which ports and host names? | every `<VirtualHost>` and `ServerName` in the instance's Apache file | servers often move the default ports 80 / 8080 |
 
 Koha's helper file is **sourced, not copied**: this repository contains none of Koha's (GPL) code and stays MIT.
@@ -75,6 +82,15 @@ Koha's helper file is **sourced, not copied**: this repository contains none of 
 - Web checks ask `127.0.0.1` with the site's own `Host` name (`curl --resolve`), so the answer does not depend on DNS,
   the firewall, or where the tool is run from.
 - `set -uo pipefail` without `-e`: a failing command inside a check is evidence to report, not a reason to stop.
+
+**"Could not check" is never a pass.** A check asks the database through `khc_query`; when the database refuses the
+question, the finding is a ⚠ that says what could not be checked.
+
+**Passwords stay out of the process list and the report.** The Zebra and Elasticsearch logins are handed to
+`yaz-client` and `curl` on stdin, never as arguments, and a login inside a node's URL is cut before it is shown.
+
+**⚠ or ✗?** A stopped service is ✗. Work waiting behind a service that runs is ⚠: one long import can hold a queue
+for an hour on a healthy server.
 
 ## 5. Output for people and for machines
 

@@ -1,8 +1,8 @@
 # koha-health-check
 
-Diagnose a Koha server in one command. It checks Apache, Plack, the database and each Koha instance, and for every
-problem it finds it prints the cause, the command that fixes it, and an article that explains it. It is read-only:
-it never changes anything on the server.
+Diagnose a Koha server in one command. It checks Apache, Plack, the database, search, background jobs, cron, mail
+and each Koha instance. For every problem it finds it prints the cause, the command that fixes it, and an article
+that explains it. It is read-only: it never changes anything on the server.
 
 [![Checks](https://github.com/kohasolutions/koha-health-check/actions/workflows/ci.yml/badge.svg)](https://github.com/kohasolutions/koha-health-check/actions/workflows/ci.yml)
 [![MIT licence](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
@@ -14,8 +14,8 @@ it never changes anything on the server.
 
 - Anyone who runs Koha from the Debian/Ubuntu packages (`koha-common`) and wants to know quickly what is wrong when
   the OPAC or staff interface shows an error, or wants a check that cron or a monitoring system can run.
-- You need root (`sudo`) on the Koha server. Nothing to install: it uses `bash`, `curl`, `xmlstarlet` and
-  `koha-mysql`, which a Koha server already has.
+- You need root (`sudo`) on the Koha server. Nothing to install: it uses `bash`, `curl`, `xmlstarlet`,
+  `koha-mysql` and `yaz-client`, which a Koha server already has.
 
 ## Quick start
 
@@ -66,8 +66,16 @@ Each finding has a stable `id` such as `plack.running`, so a monitoring rule can
 | Database | `db.connect` | Koha cannot log in, or the database server cannot be reached | [Access denied](https://kohasolutions.com/knowledge-base/koha-database-access-denied) |
 | Database | `db.version` | Koha was upgraded but the database was not (or the reverse) | [Update loop](https://kohasolutions.com/knowledge-base/koha-database-update-loop) |
 | Database | `db.gone_away` | "MySQL server has gone away" in the logs | [Gone away](https://kohasolutions.com/knowledge-base/koha-mysql-server-gone-away) |
+| Search | `search.engine` | Zebra is not running; Elasticsearch does not answer, or refuses the login. Only the engine Koha uses is checked | [Zebra](https://kohasolutions.com/knowledge-base/koha-rebuild-zebra-index), [Elasticsearch](https://kohasolutions.com/knowledge-base/koha-elasticsearch-setup) |
+| Search | `search.index` | the index is empty or missing (✗), or holds under 90 % of the catalogue (⚠) | same |
+| Search | `search.indexer`, `search.queue` | the indexer is not running (✗); records have waited over an hour to be indexed (⚠) | same |
+| Jobs | `jobs.worker`, `jobs.waiting` | a worker is not running (✗); jobs have been at "New" for over an hour (⚠) | [Jobs stuck at New](https://kohasolutions.com/knowledge-base/koha-background-jobs-stuck-new) |
+| Cron | `cron.running`, `cron.files` | cron is not running; Koha's schedule is missing, or not executable, which cron skips silently | [Cron jobs](https://kohasolutions.com/knowledge-base/koha-cron-jobs-explained) |
+| Cron | `cron.recent` | no scheduled job ran in the last 24 hours (⚠). Only when the system preference `CronjobLog` is on | [Cron jobs](https://kohasolutions.com/knowledge-base/koha-cron-jobs-explained) |
+| Mail | `mail.enabled`, `mail.server` | sending is switched off (⚠); Koha's default mail server does not answer (✗). It is only greeted: no message, no login | [SMTP](https://kohasolutions.com/knowledge-base/koha-smtp-configuration) |
+| Mail | `mail.pending`, `mail.failed` | e-mail or SMS notices waited over an hour, or failed in the last 7 days (⚠) | [SMTP](https://kohasolutions.com/knowledge-base/koha-smtp-configuration) |
 
-Search (Zebra / Elasticsearch), background jobs, cron, mail, disk and backups are being added before v1.0.0.
+Error logs, disk, memory, versions and backups are being added before v1.0.0.
 
 ## How it works
 
@@ -87,7 +95,7 @@ and how to add a check, is in [docs/DESIGN.md](docs/DESIGN.md).
 
 ```bash
 make lint          # shellcheck on every script
-make test-unit     # 36 unit tests in a throwaway container
+make test-unit     # 68 unit tests in a throwaway container
 ```
 
 The unit tests start from a healthy fixture server built from Koha's own templates, break one thing per test, and
