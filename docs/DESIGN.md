@@ -17,7 +17,7 @@ How that is kept true, rather than just stated:
 | Checks only read files and ask questions: `SELECT`, `curl` to 127.0.0.1, a record count from the search engine, a greeting to the mail server (no login, no message), process and service status | every file in `checks/` |
 | No check calls a Koha command that writes (`koha-plack --start`, `koha-upgrade-schema` …); those appear only inside the *fix* text | review rule, see §6 |
 | Unit test: the fixture server's every file, mode and size is identical before and after a run, including a run where everything fails | `tests/unit.bats` "the tool changes nothing" |
-| Live test (B4): the database and `/etc/koha` are diffed before and after a run on a real Koha | `tests/live.sh` |
+| Live test: files of `/etc`, `/var/lib/koha` and the backups, the whole database and the running services are compared before and after a run on a real Koha | `tests/live.sh` |
 
 ## 2. Shape: an engine and one file per area
 
@@ -35,6 +35,8 @@ checks/80-mail.sh
 checks/85-errors.sh
 checks/90-backups.sh
 ```
+
+The release is one file: `tools/build.sh` puts the check files into the engine.
 
 A check file registers functions and the engine decides when to call them:
 
@@ -67,7 +69,7 @@ The checks follow Koha's own logic wherever Koha has it, so the tool agrees with
 
 | Question | Answered by | Why not our own code |
 |---|---|---|
-| Is Plack (Zebra, the worker …) running? | `is_plack_running` etc. from Koha's `/usr/share/koha/bin/koha-functions.sh`, sourced at run time | Since Koha 26.x a server may run these as systemd units or as SysV daemons; Koha's `koha_init_backend` decides which, and we use that same decision |
+| Is Plack (Zebra, the worker …) running? | `is_plack_running` etc. from Koha's `/usr/share/koha/bin/koha-functions.sh`, sourced at run time | Since Koha 26.x a server may run these as systemd units or as SysV daemons; Koha's `koha_init_backend` decides which, and we use that same decision. Always called through `khc_koha`: Koha's functions are not written for `set -u`, and under it a running service looked stopped (found by the live test) |
 | Is the instance enabled? Is Plack switched on? | the `Include` lines in the instance's Apache file | exactly the lines `koha-enable` / `koha-plack --enable` write |
 | Can Koha reach its database? | `koha-mysql <instance>` | the same user, password, host and TLS settings Koha uses |
 | Are database updates pending? | `$VERSION` in `Koha.pm` through Koha's `TransformToNum` rule, against `systempreferences.Version` | that is the comparison Koha makes before it shows the update screen |
@@ -120,10 +122,12 @@ Two layers, the same as every Koha Solutions tool:
    wrong database password, a 500 from the staff interface, a log line) and asserts the exact finding, its fix and the
    article it links. The commands the checks call are replaced by small stand-ins (`tests/stubs`, documented in
    their README). Every check has a test for each verdict it can give.
-2. **Live test** (`tests/live.sh`, batch B4, before every release). The same checks on a real Koha
-   (koha-testing-docker): break one thing at a time (stop Plack, stop Zebra, insert a stuck job), assert the right ✗,
-   restore. It writes `TESTED.md` (the Koha version, OS and date it passed on) and the full run log, which is attached
-   to the GitHub release. A README claim such as "tested on Koha 26.05" is only ever copied from that file.
+2. **Live test** (`tests/live.sh`, before every release). It builds a server as a library has it (Debian with systemd,
+   MariaDB, Koha from Koha's package repository) and tests the single released file on it. Each scenario in
+   `tests/live/scenarios.sh` causes one problem with the same commands or accidents that cause it in life, expects the
+   finding, then repairs it **with the fix the tool printed** and expects a pass, so wrong advice fails the test
+   too. It writes `TESTED.md` and `test-run.txt`. `tools/release.sh` refuses to publish a file whose checksum is not
+   the one in that log.
 
 ## 7. Adding a check
 

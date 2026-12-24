@@ -7,9 +7,6 @@ that explains it. It is read-only: it never changes anything on the server.
 [![Checks](https://github.com/kohasolutions/koha-health-check/actions/workflows/ci.yml/badge.svg)](https://github.com/kohasolutions/koha-health-check/actions/workflows/ci.yml)
 [![MIT licence](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
 
-> **Status: in development, not released yet.** The first release (v1.0.0) follows the live test on a real Koha
-> (see [Testing](#testing)). Until then, use it to try things out, not to rely on.
-
 ## Who this is for
 
 - Anyone who runs Koha from the Debian/Ubuntu packages (`koha-common`) and wants to know quickly what is wrong when
@@ -19,15 +16,67 @@ that explains it. It is read-only: it never changes anything on the server.
 
 ## Quick start
 
+On the Koha server:
+
 ```bash
-git clone https://github.com/kohasolutions/koha-health-check.git
-cd koha-health-check
+curl -fsSLO https://github.com/kohasolutions/koha-health-check/releases/latest/download/koha-health-check.sh
+less koha-health-check.sh     # it will run as root, so have a look first
 sudo bash koha-health-check.sh
 ```
 
-Each line is one check: ✓ passed, ⚠ a warning, ✗ a failure. Under every ⚠ and ✗ come the evidence, the command to
-fix it (`Fix:`) and the article that explains it (`Read:`). The example report and the Koha versions it was tested
-on are added with the first release, copied from a real run.
+It is one file, and nothing is installed. Each line is one check: ✓ passed, ⚠ a warning, ✗ a failure. Under every
+⚠ and ✗ come the evidence, the command to fix it (`Fix:`) and the article that explains it (`Read:`).
+
+A real report, from the live test, with one background worker stopped on purpose:
+
+<!-- report:start -->
+```text
+koha-health-check 1.0.0 · koha-server · 2026-12-24T05:03:49Z
+
+Server
+  ✓ Koha is installed (1 instance)
+  ✓ Apache is running
+  ✓ Apache modules Koha needs are on (rewrite, headers, cgi)
+  ⚠ A disk is nearly full
+      /: 93 % of its space used
+      Fix:  sudo du -xh --max-depth=3 / | sort -h | tail -n 15    # what takes the room
+  ✓ There is free memory (11 % available)
+  ✓ The operating system gets security updates (Debian GNU/Linux 13 (trixie), until 2030-06-30)
+  ✓ Cron, which starts Koha's scheduled jobs, is running
+  ✓ Koha's schedule is installed (cron.d, hourly, daily)
+
+Instance library
+  ✓ koha-conf.xml is present and valid
+  ✓ Instance is enabled
+  ✓ OPAC answers (http://library.example.org:80 → 200)
+  ✓ Staff interface answers (http://library-intra.example.org:8080 → 200)
+  ✓ Koha is a recent release (26.11.00.001)
+  ✓ Plack is on and running
+  ✓ Database answers (11.8.9-MariaDB-0+deb13u1 from Debian)
+  ✓ Database is up to date with Koha 26.11.00.001
+  ✓ Zebra, the search engine, is running
+  ✓ The search index holds the catalogue (25 indexed, 25 in the database)
+  ✓ The Zebra indexer is running
+  ✓ No record is waiting to be indexed
+  ✗ A background job worker is not running: its jobs stay at "New"
+      Not running for: long_tasks
+      Fix:  sudo koha-worker --all-queues --restart library
+      Fix:  sudo tail -n 30 /var/log/koha/library/worker-error.log    # if it stops again: why
+      Read: https://kohasolutions.com/knowledge-base/koha-background-jobs-stuck-new
+  ✓ No background job has waited over an hour
+  ✓ Sending notices is switched on
+  ✓ The mail server answers (localhost:25)
+  ✓ No notice has waited over an hour
+  ✓ No notice failed to send in the last 7 days
+  ⚠ Koha logged 1 kind(s) of serious error in the last 24 hours
+      1x Uncaught exception processing job id=N: Exception 'Koha::Exceptions::BackgroundJob::StepOutOfBounds' thrown 'Cannot move progress forward'
+      Fix:  sudo tail -n 50 /var/log/koha/library/worker-error.log
+      Read: https://kohasolutions.com/knowledge-base/koha-internal-server-error-500
+  ✓ There is a recent backup of the database (0 hours old)
+
+25 passed, 2 warnings, 1 failure
+```
+<!-- report:end -->
 
 ## Usage
 
@@ -70,7 +119,7 @@ Each finding has a stable `id` such as `plack.running`, so a monitoring rule can
 | Plack | `plack.recent_502` | Apache logged that it could not reach Plack | [Plack 502](https://kohasolutions.com/knowledge-base/koha-plack-502-error) |
 | Database | `db.connect` | Koha cannot log in, or the database server cannot be reached | [Access denied](https://kohasolutions.com/knowledge-base/koha-database-access-denied) |
 | Database | `db.version` | Koha was upgraded but the database was not (or the reverse) | [Update loop](https://kohasolutions.com/knowledge-base/koha-database-update-loop) |
-| Database | `db.gone_away` | "MySQL server has gone away" in the logs | [Gone away](https://kohasolutions.com/knowledge-base/koha-mysql-server-gone-away) |
+| Database | `db.gone_away` | "MySQL server has gone away" in the logs |  |
 | Search | `search.engine` | Zebra is not running; Elasticsearch does not answer, or refuses the login. Only the engine Koha uses is checked | [Zebra](https://kohasolutions.com/knowledge-base/koha-rebuild-zebra-index), [Elasticsearch](https://kohasolutions.com/knowledge-base/koha-elasticsearch-setup) |
 | Search | `search.index` | the index is empty or missing (✗), or holds under 90 % of the catalogue (⚠) | [Zebra](https://kohasolutions.com/knowledge-base/koha-rebuild-zebra-index), [Elasticsearch](https://kohasolutions.com/knowledge-base/koha-elasticsearch-setup) |
 | Search | `search.indexer`, `search.queue` | the indexer is not running (✗); records have waited over an hour to be indexed (⚠) | [Zebra](https://kohasolutions.com/knowledge-base/koha-rebuild-zebra-index), [Elasticsearch](https://kohasolutions.com/knowledge-base/koha-elasticsearch-setup) |
@@ -96,23 +145,27 @@ and how to add a check, is in [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Security
 
-- **Read-only.** It reads configuration and log files, sends `SELECT` statements and asks `127.0.0.1` for two pages.
+- **Read-only.** It reads configuration and log files, sends `SELECT` statements and asks `127.0.0.1` for two pages
+  (Koha notes a visitor session for each, as for any visitor).
   It never starts, stops, writes or repairs anything; fixes are printed for you to run. A unit test proves the
   fixture server is byte-for-byte the same after a run.
 - It stores nothing and sends nothing off the server. Passwords from `koha-conf.xml` are never printed.
 
 ## Testing
 
+Every check was tried on a real Koha server: the problem was caused on purpose, the tool had to report it, and it had
+to pass again after the repair, which was the command the tool itself prints wherever a command can do it.
+[TESTED.md](TESTED.md) lists each one, with the Koha version, the system and the date, and what was not covered. The
+full log is attached to the [release](https://github.com/kohasolutions/koha-health-check/releases/latest).
+
 ```bash
 make lint          # shellcheck on every script
 make test-unit     # the unit tests, several at once, in a throwaway container
+make test-live     # the live test: builds a Koha server in Docker, breaks it, writes TESTED.md
 ```
 
-The unit tests start from a healthy fixture server built from Koha's own templates, break one thing per test, and
-check the exact finding, fix and article (`tests/unit.bats`). Each deliberate bug we put in the checks while
-writing them (Plack check inverted, version comparison reversed, a check that writes a file, redirects refused) made
-at least one test fail. A live test on a real Koha, which breaks and restores each thing, comes before v1.0.0 and
-writes `TESTED.md`.
+The unit tests start from a healthy fixture server, break one thing per test, and check the exact finding, fix and
+article (`tests/unit.bats`). Deliberate bugs put into the checks while writing them were each caught by a test.
 
 ## Contributing
 

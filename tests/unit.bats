@@ -283,7 +283,7 @@ EOF
     >>"$S/logs/kohadev/plack-error.log"
   hc
   [ "$(st db.gone_away)" = warn ]
-  [ "$(field db.gone_away kb)" = https://kohasolutions.com/knowledge-base/koha-mysql-server-gone-away ]
+  [[ $(field db.gone_away fix) == *max_allowed_packet* ]]
 }
 
 # ── Search: Zebra ────────────────────────────────────────────────────────────────────────────────────────────────

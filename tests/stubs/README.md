@@ -2,7 +2,7 @@
 
 The unit tests run on a machine without Koha. Each file here stands in for one command the checks call, and
 answers what the test asks for through an environment variable, so every verdict (ok, warn, fail) can be produced
-on purpose. The live test (`tests/live.sh`, batch B4) runs the same checks against a real Koha instead.
+on purpose. The live test (`tests/live.sh`) runs the same checks against a real Koha instead.
 
 | Stand-in | Controlled by | Default (a healthy server) |
 |---|---|---|

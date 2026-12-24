@@ -17,8 +17,8 @@
 
 set -uo pipefail # no -e: a check that fails is a finding to report, not a reason to stop
 
-KHC_VERSION=0.1.0
-KHC_HOME=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+KHC_VERSION=1.0.0
+KHC_HOME=$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)
 KHC_KB=https://kohasolutions.com/knowledge-base
 
 # Where Koha lives. Overridable only so the unit tests can point the tool at fixtures; on a server leave them alone.
@@ -121,6 +121,11 @@ khc_ago() {
 
 khc_has_koha_functions() { [ -r "$KHC_FUNCTIONS" ]; }
 
+# Runs one of Koha's own helpers: khc_koha is_plack_running mylib. Always through here: Koha's functions are not
+# written for "set -u" (its systemd helper reads an optional argument that is not there), and would stop half way,
+# which looks like "not running". The parentheses keep the setting inside.
+khc_koha() { (set +u; "$@") 2>/dev/null; }
+
 # ── Output ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 json_str() { # a JSON string literal (RFC 8259 escapes; other control characters dropped)
@@ -175,8 +180,16 @@ print_text() {
 }
 
 usage() {
-  sed -n '2,10p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   cat <<'EOF'
+koha-health-check: diagnose a Koha server in one command, and say how to fix each problem it finds.
+
+  sudo bash koha-health-check.sh               every instance on this server
+  sudo bash koha-health-check.sh mylib         one instance (several names may be given)
+  sudo bash koha-health-check.sh --json        machine-readable report, for monitoring
+
+Exit code: 0 all checks passed, 1 warnings only, 2 at least one failure, 3 the tool itself was misused.
+It is read-only: every fix is printed for a person to run.
+
 Options:
   --json        print one JSON object instead of the text report
   --ascii       OK/WARN/FAIL instead of ✓ ⚠ ✗
@@ -205,11 +218,13 @@ main() {
   [[ ${LC_ALL:-${LC_CTYPE:-${LANG:-}}} =~ [Uu][Tt][Ff]-?8 ]] || ASCII=1
   STARTED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
+  # build:checks (tools/build.sh puts the check files here, so the released tool is one file)
   local f
   for f in "$KHC_HOME"/checks/*.sh; do
     # shellcheck source=/dev/null
     . "$f"
   done
+  # build:end
 
   # Koha's own helpers decide whether a service is running (systemd or SysV, exactly as Koha decides).
   if khc_has_koha_functions; then
@@ -220,7 +235,7 @@ main() {
   KHC_SCOPE=server
   if [ "$(id -u)" != 0 ]; then
     khc_result warn server.root "Not run as root: some files cannot be read, so some checks may be wrong" \
-      "Running as $(id -un)." "sudo bash $0 $*"
+      "Running as $(id -un)." "sudo bash $([ -f "$0" ] && echo "$0" || echo koha-health-check.sh) $*"
   fi
   local c
   for c in "${CHECKS_SERVER[@]}"; do "$c"; done
@@ -254,7 +269,7 @@ main() {
 }
 
 # Sourced by the unit tests (to call one helper), run by everyone else.
-if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+if [ "${BASH_SOURCE[0]:-$0}" = "$0" ]; then
   main "$@"
   exit $?
 fi

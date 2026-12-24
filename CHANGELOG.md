@@ -3,7 +3,9 @@
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org); check ids
 (`plack.running` …) are part of the public interface and only change in a major version.
 
-## [Unreleased]
+## [1.0.0] - 2026-12-24
+
+The first release.
 
 ### Added
 - The engine: check registry, text report (✓ ⚠ ✗, ASCII fallback, colour only on a terminal), `--json`, exit codes
@@ -18,4 +20,7 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
   system's security updates, the age of Koha; serious errors in Koha's logs, grouped and counted; the newest database
   backup.
 - The README's table of checks is generated from the check files, and CI refuses one that differs from the code.
+- One file to download: every check inside `koha-health-check.sh`, attached to each release (`tools/build.sh`).
+- A live test on a real Koha server that causes each problem and repairs it with the command the tool prints
+  (`tests/live.sh`); its result is in `TESTED.md`, its full log on the release.
 - 91 unit tests on a fixture server, one or more for every verdict, run several at once (`tests/run.sh`).

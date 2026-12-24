@@ -3,7 +3,7 @@
 #
 #: Database | `db.connect` | Koha cannot log in, or the database server cannot be reached | [Access denied](koha-database-access-denied)
 #: Database | `db.version` | Koha was upgraded but the database was not (or the reverse) | [Update loop](koha-database-update-loop)
-#: Database | `db.gone_away` | "MySQL server has gone away" in the logs | [Gone away](koha-mysql-server-gone-away)
+#: Database | `db.gone_away` | "MySQL server has gone away" in the logs |
 #
 # The connection is made with koha-mysql, Koha's own command, so the user, password, host and TLS settings are
 # exactly the ones Koha uses (from koha-conf.xml). Only SELECT statements are sent.
@@ -80,8 +80,7 @@ check_database() {
   if [ -n "$gone" ]; then
     khc_result warn db.gone_away "\"MySQL server has gone away\" appears $(wc -l <<<"$gone" | tr -d ' ') time(s) in the logs" \
       "Last: $(tail -n 1 <<<"$gone" | cut -c1-200)" \
-      "sudo koha-mysql $inst -e \"SHOW VARIABLES WHERE Variable_name IN ('max_allowed_packet','wait_timeout')\"" \
-      koha-mysql-server-gone-away
+      "sudo koha-mysql $inst -e \"SHOW VARIABLES WHERE Variable_name IN ('max_allowed_packet','wait_timeout')\""
   fi
   return 0
 }

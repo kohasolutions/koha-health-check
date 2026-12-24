@@ -37,7 +37,7 @@ check_search() {
 khc_check_zebra() { # instance records-in-the-database
   local inst=$1 records=$2 indexed
   declare -F is_zebra_running >/dev/null || return 0 # koha.installed already failed
-  if is_zebra_running "$inst" >/dev/null 2>&1; then
+  if khc_koha is_zebra_running "$inst" >/dev/null; then
     khc_result ok search.engine "Zebra, the search engine, is running"
     indexed=$(khc_zebra_count "$inst")
     khc_index_verdict "$indexed" "$records" "sudo koha-rebuild-zebra -f -v $inst" koha-rebuild-zebra-index
@@ -50,7 +50,7 @@ khc_check_zebra() { # instance records-in-the-database
   # A server may index from cron instead of the daemon (USE_INDEXER_DAEMON="no"); then only the queue can tell.
   if ! grep -Eqs '^[[:space:]]*USE_INDEXER_DAEMON="?no' "$KHC_ETC/default/koha-common" &&
     declare -F is_indexer_running >/dev/null; then
-    if is_indexer_running "$inst" >/dev/null 2>&1; then
+    if khc_koha is_indexer_running "$inst" >/dev/null; then
       khc_result ok search.indexer "The Zebra indexer is running"
     else
       khc_result fail search.indexer "The Zebra indexer is not running: new and edited records are not found" "" \
@@ -118,7 +118,7 @@ khc_check_elasticsearch() { # instance records-in-the-database
   esac
 
   if declare -F is_es_indexer_running >/dev/null; then # older Koha has no such daemon
-    if is_es_indexer_running "$inst" >/dev/null 2>&1; then
+    if khc_koha is_es_indexer_running "$inst" >/dev/null; then
       khc_result ok search.indexer "The Elasticsearch indexer is running"
     else
       khc_result fail search.indexer "The Elasticsearch indexer is not running: new and edited records are not found" "" \

@@ -25,7 +25,7 @@ check_plack() {
   if ! declare -F is_plack_running >/dev/null; then
     return 0 # koha.installed already failed: there is no Koha helper to ask
   fi
-  if is_plack_running "$inst" >/dev/null 2>&1; then
+  if khc_koha is_plack_running "$inst" >/dev/null; then
     khc_result ok plack.running "Plack is on and running"
   else
     khc_result fail plack.running "Plack is on in Apache but not running: pages show 502 Proxy Error" "" \

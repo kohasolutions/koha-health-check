@@ -14,8 +14,8 @@ check_workers() {
   local inst=$1 queue down=() up=()
   declare -F is_worker_running >/dev/null || return 0 # no Koha helper to ask, or a Koha older than the workers
   while IFS= read -r queue; do
-    if is_worker_running "$inst" "$queue" >/dev/null 2>&1; then up+=("$queue"); else down+=("$queue"); fi
-  done < <(if declare -F get_worker_queues >/dev/null; then get_worker_queues; else echo default; fi)
+    if khc_koha is_worker_running "$inst" "$queue" >/dev/null; then up+=("$queue"); else down+=("$queue"); fi
+  done < <(if declare -F get_worker_queues >/dev/null; then khc_koha get_worker_queues; else echo default; fi)
   if [ ${#down[@]} = 0 ]; then
     khc_result ok jobs.worker "The background job workers are running" "queues: ${up[*]}"
   else
