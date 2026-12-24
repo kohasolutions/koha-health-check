@@ -13,8 +13,8 @@ fix" means that the repair was the command the tool prints.
 | Operating system | Debian GNU/Linux 13 (trixie), with systemd |
 | Database | 11.8.9-MariaDB-0+deb13u1 from Debian |
 | Search | Zebra and Elasticsearch 8.13.0 |
-| Run at | 2026-12-24T05:01:55Z |
-| Result | **46 passed, 0 failed** |
+| Run at | 2026-12-24T06:01:03Z |
+| Result | **47 passed, 0 failed** |
 
 | What was checked | Finding | Passed again after |
 |---|---|---|
@@ -23,6 +23,7 @@ fix" means that the repair was the command the tool prints.
 | Plack stopped | `plack.running` ✗ | its own fix |
 | Plack switched off | `plack.enabled` ⚠ | its own fix |
 | module proxy_http off | `plack.proxy` ✗ | its own fix |
+| Plack hangs: connected, but no page | `web.opac` ✗ | repair |
 | instance disabled | `instance.enabled` ⚠ | its own fix |
 | koha-conf.xml missing | `instance.config` ✗ | repair |
 | koha-conf.xml damaged | `instance.config` ✗ | repair |

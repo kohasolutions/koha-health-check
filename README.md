@@ -31,16 +31,16 @@ A real report, from the live test, with one background worker stopped on purpose
 
 <!-- report:start -->
 ```text
-koha-health-check 1.0.0 · koha-server · 2026-12-24T05:03:49Z
+koha-health-check 1.0.0 · koha-server · 2026-12-24T06:01:06Z
 
 Server
   ✓ Koha is installed (1 instance)
   ✓ Apache is running
   ✓ Apache modules Koha needs are on (rewrite, headers, cgi)
   ⚠ A disk is nearly full
-      /: 93 % of its space used
+      /: 92 % of its space used
       Fix:  sudo du -xh --max-depth=3 / | sort -h | tail -n 15    # what takes the room
-  ✓ There is free memory (11 % available)
+  ✓ There is free memory (50 % available)
   ✓ The operating system gets security updates (Debian GNU/Linux 13 (trixie), until 2030-06-30)
   ✓ Cron, which starts Koha's scheduled jobs, is running
   ✓ Koha's schedule is installed (cron.d, hourly, daily)
@@ -68,13 +68,10 @@ Instance library
   ✓ The mail server answers (localhost:25)
   ✓ No notice has waited over an hour
   ✓ No notice failed to send in the last 7 days
-  ⚠ Koha logged 1 kind(s) of serious error in the last 24 hours
-      1x Uncaught exception processing job id=N: Exception 'Koha::Exceptions::BackgroundJob::StepOutOfBounds' thrown 'Cannot move progress forward'
-      Fix:  sudo tail -n 50 /var/log/koha/library/worker-error.log
-      Read: https://kohasolutions.com/knowledge-base/koha-internal-server-error-500
+  ✓ No serious error in Koha's logs in the last 24 hours
   ✓ There is a recent backup of the database (0 hours old)
 
-25 passed, 2 warnings, 1 failure
+26 passed, 1 warning, 1 failure
 ```
 <!-- report:end -->
 
@@ -110,7 +107,7 @@ Each finding has a stable `id` such as `plack.running`, so a monitoring rule can
 | Instance | `instance.enabled`, `instance.apache_site` | the instance is disabled (`koha-disable`); it has no Apache site |  |
 | Web | `apache.running` | Apache is not running | [Apache ports](https://kohasolutions.com/knowledge-base/koha-apache-ports-8080) |
 | Web | `apache.modules` | `rewrite`, `headers` or `cgi` is off | [RewriteEngine error](https://kohasolutions.com/knowledge-base/koha-apache-rewriteengine-error) |
-| Web | `web.opac`, `web.staff` | the OPAC or staff site does not answer (✗), shows a 5xx error (✗), or another code (⚠). Ports and host names are read from the instance's Apache file | [500 error](https://kohasolutions.com/knowledge-base/koha-internal-server-error-500) |
+| Web | `web.opac`, `web.staff` | the OPAC or staff site does not answer (✗), takes over 10 seconds (✗), shows a 5xx error (✗), or another code (⚠). Ports and host names are read from the instance's Apache file | [500 error](https://kohasolutions.com/knowledge-base/koha-internal-server-error-500) |
 | System | `system.disk` | a disk Koha uses is 97 % full or out of inodes (✗), or 90 % full (⚠) |  |
 | System | `system.memory` | under 10 % of memory is free, or Linux killed a process for lack of memory in the last 7 days (⚠) |  |
 | System | `system.os` | the Debian or Ubuntu release no longer gets free security updates (✗), or will stop within 90 days (⚠) | [Which Ubuntu or Debian](https://kohasolutions.com/knowledge-base/koha-supported-ubuntu-debian-versions) |

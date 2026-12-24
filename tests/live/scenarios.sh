@@ -90,6 +90,8 @@ scenario "Plack stopped" plack.running fail "koha-plack --stop $INST"
 scenario "Plack switched off" plack.enabled warn "koha-plack --stop $INST; koha-plack --disable $INST; systemctl restart apache2"
 scenario "module proxy_http off" plack.proxy fail "rm /etc/apache2/mods-enabled/proxy_http.load"
 
+scenario "Plack hangs: connected, but no page" web.opac fail "pkill -STOP -u $INST-koha -f starman" "pkill -CONT -u $INST-koha -f starman"
+
 section "Instance and versions"
 scenario "instance disabled" instance.enabled warn "koha-disable $INST; systemctl reload apache2"
 scenario "koha-conf.xml missing" instance.config fail "mv $CONF /root/conf.keep" "mv /root/conf.keep $CONF"
@@ -197,8 +199,13 @@ fi
 section "After everything, server $PART"
 # The tool looks back over a day of logs, so what was broken on purpose is still in them.
 quiet "for f in /var/log/koha/$INST/*.log; do : >\$f; done"
-report
-bad=$(jq -r '.results[] | select(.status != "ok" and .id != "system.disk") | "\(.id): \(.title)"' "$REPORT")
+# A service restarted a moment ago gets the same 20 seconds as in every scenario.
+for _ in $(seq 10); do
+  report
+  bad=$(jq -r '.results[] | select(.status != "ok" and .id != "system.disk") | "\(.id): \(.title) \(.detail)"' "$REPORT")
+  [ -z "$bad" ] && break
+  sleep 2
+done
 [ -z "$bad" ] && pass "server $PART of 3 is healthy again after all of its repairs" || fail "left over: $bad"
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" = 0 ]

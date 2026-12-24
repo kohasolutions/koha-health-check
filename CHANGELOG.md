@@ -23,4 +23,4 @@ The first release.
 - One file to download: every check inside `koha-health-check.sh`, attached to each release (`tools/build.sh`).
 - A live test on a real Koha server that causes each problem and repairs it with the command the tool prints
   (`tests/live.sh`); its result is in `TESTED.md`, its full log on the release.
-- 91 unit tests on a fixture server, one or more for every verdict, run several at once (`tests/run.sh`).
+- 92 unit tests on a fixture server, one or more for every verdict, run several at once (`tests/run.sh`).

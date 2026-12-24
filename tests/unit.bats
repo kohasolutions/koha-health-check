@@ -185,6 +185,14 @@ site() { echo "$S/apache/sites-available/kohadev.conf"; }
   [[ $(field web.staff fix) == *intranet-error.log* ]]
 }
 
+@test "OPAC connects but shows no page in time: a failure about slowness, not about the port" {
+  STUB_HTTP_80=slow hc
+  [ "$(st web.opac)" = fail ]
+  [[ $(field web.opac title) == *"over 10 seconds"* ]]
+  [[ $(field web.opac fix) != *ports.conf* ]]
+  [ "$(st web.staff)" = ok ]
+}
+
 @test "OPAC port not answering: a failure naming the port" {
   STUB_HTTP_80=000 hc
   [ "$(st web.opac)" = fail ]

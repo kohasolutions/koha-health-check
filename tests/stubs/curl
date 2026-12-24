@@ -18,5 +18,6 @@ esac
 port=$(sed -E 's#^[a-z]+://[^:/]+:([0-9]+).*#\1#' <<<"$url")
 var=STUB_HTTP_$port
 code=${!var:-${STUB_HTTP:-200}}
+[ "$code" != slow ] || { printf 000; exit 28; } # connected, but no page before --max-time
 printf '%s' "$code"
 [ "$code" != 000 ] || exit 7

@@ -3,7 +3,7 @@
 #
 #: Web | `apache.running` | Apache is not running | [Apache ports](koha-apache-ports-8080)
 #: Web | `apache.modules` | `rewrite`, `headers` or `cgi` is off | [RewriteEngine error](koha-apache-rewriteengine-error)
-#: Web | `web.opac`, `web.staff` | the OPAC or staff site does not answer (✗), shows a 5xx error (✗), or another code (⚠). Ports and host names are read from the instance's Apache file | [500 error](koha-internal-server-error-500)
+#: Web | `web.opac`, `web.staff` | the OPAC or staff site does not answer (✗), takes over 10 seconds (✗), shows a 5xx error (✗), or another code (⚠). Ports and host names are read from the instance's Apache file | [500 error](koha-internal-server-error-500)
 #
 # The sites are found by reading the instance's own Apache file (every <VirtualHost> and the ServerName in it),
 # not by assuming ports 80 and 8080: many servers move them. Each site is then asked for its main page on
@@ -55,7 +55,7 @@ khc_vhosts() {
 }
 
 check_sites_answer() {
-  local inst=$1 site kind port scheme name code path label
+  local inst=$1 site kind port scheme name code path label curl_exit
   site=$(khc_apache_site "$inst") || return 0 # instance.apache_site already reported it
   while read -r kind port scheme name; do
     case $kind in
@@ -65,10 +65,17 @@ check_sites_answer() {
     esac
     code=$(khc_run curl -sk -o /dev/null -w '%{http_code}' --max-time 10 \
       --resolve "$name:$port:127.0.0.1" "$scheme://$name:$port$path" 2>/dev/null)
+    curl_exit=$?
     code=${code:-000}
+    # curl 28 (124 from khc_run): connected, but no page in time. Not a closed port, so not the advice for one.
+    [[ $curl_exit == 28 || $curl_exit == 124 ]] && code=slow
     case $code in
       2?? | 3??)
         khc_result ok "web.$kind" "$label answers" "$scheme://$name:$port → $code" ;;
+      slow)
+        khc_result fail "web.$kind" "$label takes over 10 seconds to show a page" \
+          "No page from $scheme://$name:$port$path in 10 seconds. Normal only in the first minute after a restart: then run this again." \
+          $'uptime    # the load; far above the number of processors means the server is overloaded\n'"sudo tail -n 30 $KHC_LOGS/$inst/plack-error.log" ;;
       000)
         khc_result fail "web.$kind" "$label does not answer on port $port" \
           "Nothing answered $scheme://$name:$port$path on this server." \
