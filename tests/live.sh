@@ -111,7 +111,7 @@ fix" means that the repair was the command the tool prints.
 | | |
 |---|---|
 | koha-health-check | $VERSION |
-| Koha | **$KOHA** |
+| Koha | **${KOHA%%-*}** (package $KOHA) |
 | Operating system | $OS, with systemd |
 | Database | $DB |
 | Search | Zebra${ES_IMAGE:+ and Elasticsearch $ES_VERSION} |

@@ -9,7 +9,7 @@ fix" means that the repair was the command the tool prints.
 | | |
 |---|---|
 | koha-health-check | 1.0.0 |
-| Koha | **26.11.00-2** |
+| Koha | **26.11.00** (package 26.11.00-2) |
 | Operating system | Debian GNU/Linux 13 (trixie), with systemd |
 | Database | 11.8.9-MariaDB-0+deb13u1 from Debian |
 | Search | Zebra and Elasticsearch 8.13.0 |
