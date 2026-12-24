@@ -25,12 +25,15 @@ How that is kept true, rather than just stated:
 koha-health-check.sh      the engine: options, the check registry, results, text and JSON output, exit code
 checks/10-instances.sh    one area per file; files run in name order
 checks/20-web.sh
+checks/25-system.sh
 checks/30-plack.sh
 checks/40-database.sh
 checks/50-search.sh
 checks/60-jobs.sh
 checks/70-cron.sh
 checks/80-mail.sh
+checks/85-errors.sh
+checks/90-backups.sh
 ```
 
 A check file registers functions and the engine decides when to call them:
@@ -71,6 +74,8 @@ The checks follow Koha's own logic wherever Koha has it, so the tool agrees with
 | How many records can searches find? | the search engine itself (`yaz-client` for Zebra, `_count` for Elasticsearch), against `biblio` | index files can exist and still be empty or half built |
 | Which mail server? | the default in `smtp_servers`, else `koha-conf.xml`, else localhost:25 | the order of `Koha::SMTP::Servers::get_default` |
 | Has a job waited an hour? | "an hour ago" in the instance's `<timezone>` (`khc_ago`) | Koha writes job and notice times in that zone, which may not be the server's |
+| Until when does the system get security updates? | the system's own list (`distro-info-data`), else a short built-in one | dates in a script go stale; a release neither list knows is "could not check", not a guess |
+| Is this Koha old? | its version number, which is its date (26.05 is May 2026) | which releases the community maintains changes twice a year; the age does not need a list |
 | Which ports and host names? | every `<VirtualHost>` and `ServerName` in the instance's Apache file | servers often move the default ports 80 / 8080 |
 
 Koha's helper file is **sourced, not copied**: this repository contains none of Koha's (GPL) code and stays MIT.
@@ -91,6 +96,10 @@ question, the finding is a ⚠ that says what could not be checked.
 
 **⚠ or ✗?** A stopped service is ✗. Work waiting behind a service that runs is ⚠: one long import can hold a queue
 for an hour on a healthy server.
+
+**Log lines are judged by what they say.** Apache files every line a Koha script prints under "error", including
+Perl's harmless warnings, so `logs.errors` looks for the words of real failures. Dates, addresses, clients and record
+numbers are removed so that one error is one finding with a count, and no reader's address reaches the report.
 
 ## 5. Output for people and for machines
 
@@ -124,5 +133,7 @@ Two layers, the same as every Koha Solutions tool:
 3. Report with `khc_result`. Choose an id that is new and will not need renaming; give a fix that is safe to paste;
    link the article that explains the cause.
 4. Read only. If you need a command that could change something, it belongs in the fix text, not in the check.
-5. Add unit tests: the healthy fixture stays all ✓, and one test per ⚠ / ✗ the check can give, asserting the fix.
-6. `make test` (shellcheck + unit tests) must pass.
+5. Describe it in a `#:` line at the top of the file and run `make readme`: the README's table is made from these
+   lines, and CI fails when an id is reported but not described, or described but not reported.
+6. Add unit tests: the healthy fixture stays all ✓, and one test per ⚠ / ✗ the check can give, asserting the fix.
+7. `make test` (shellcheck + unit tests) must pass.

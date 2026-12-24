@@ -1,6 +1,8 @@
 # shellcheck shell=bash
 # Background jobs: are the workers running, and is work piling up behind them?
 #
+#: Jobs | `jobs.worker`, `jobs.waiting` | a worker is not running (✗); jobs have been at "New" for over an hour (⚠) | [Jobs stuck at New](koha-background-jobs-stuck-new)
+#
 # Batch edits, record imports, holds queue updates and more are not done while the librarian waits: Koha writes a
 # row in background_jobs and a worker does it. There is one worker per queue (Koha's get_worker_queues: default,
 # long_tasks), so one can be down while the other works. The queue elastic_index has its own daemon: 50-search.sh.

@@ -1,6 +1,10 @@
 # shellcheck shell=bash
 # Database: can the instance reach its database, and does the database match the Koha code?
 #
+#: Database | `db.connect` | Koha cannot log in, or the database server cannot be reached | [Access denied](koha-database-access-denied)
+#: Database | `db.version` | Koha was upgraded but the database was not (or the reverse) | [Update loop](koha-database-update-loop)
+#: Database | `db.gone_away` | "MySQL server has gone away" in the logs | [Gone away](koha-mysql-server-gone-away)
+#
 # The connection is made with koha-mysql, Koha's own command, so the user, password, host and TLS settings are
 # exactly the ones Koha uses (from koha-conf.xml). Only SELECT statements are sent.
 #

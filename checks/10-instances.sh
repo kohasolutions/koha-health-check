@@ -1,6 +1,10 @@
 # shellcheck shell=bash
 # Instances: is Koha installed, and can each instance's configuration be read?
 #
+#: Koha | `koha.installed`, `koha.instances` | Koha's commands are missing; no instance exists |
+#: Instance | `instance.config` | `koha-conf.xml` missing, unreadable or not valid XML | [koha-conf.xml not found](koha-conf-xml-not-found)
+#: Instance | `instance.enabled`, `instance.apache_site` | the instance is disabled (`koha-disable`); it has no Apache site |
+#
 # Every other check depends on these two answers, so an instance whose koha-conf.xml cannot be read stops there
 # (the function returns 1) instead of producing a cascade of failures that all have the same cause.
 

@@ -1,6 +1,9 @@
 # shellcheck shell=bash
 # Cron: will Koha's scheduled jobs (notices, fines, renewals, backups) run, and did they?
 #
+#: Cron | `cron.running`, `cron.files` | cron is not running; Koha's schedule is missing, or not executable, which cron skips silently | [Cron jobs](koha-cron-jobs-explained)
+#: Cron | `cron.recent` | no scheduled job ran in the last 24 hours (⚠). Only when the system preference `CronjobLog` is on | [Cron jobs](koha-cron-jobs-explained)
+#
 # The packages install three files. cron.d is read by cron itself; the daily and hourly ones are scripts, which
 # cron skips WITHOUT a message when they are not executable. Koha records each run in action_logs only while the
 # system preference CronjobLog is on; when it is off there is no evidence either way, so nothing is claimed.

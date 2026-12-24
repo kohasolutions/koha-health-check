@@ -1,7 +1,7 @@
 # koha-health-check
 
-Diagnose a Koha server in one command. It checks Apache, Plack, the database, search, background jobs, cron, mail
-and each Koha instance. For every problem it finds it prints the cause, the command that fixes it, and an article
+Diagnose a Koha server in one command. It checks Apache, Plack, the database, search, background jobs, cron, mail,
+error logs, disks, memory, versions and backups, for each Koha instance. For every problem it finds it prints the cause, the command that fixes it, and an article
 that explains it. It is read-only: it never changes anything on the server.
 
 [![Checks](https://github.com/kohasolutions/koha-health-check/actions/workflows/ci.yml/badge.svg)](https://github.com/kohasolutions/koha-health-check/actions/workflows/ci.yml)
@@ -53,29 +53,39 @@ Each finding has a stable `id` such as `plack.running`, so a monitoring rule can
 
 ## What it checks
 
+<!-- checks:start -->
 | Area | Check (`id`) | ✗ / ⚠ when | Article |
 |---|---|---|---|
-| Koha | `koha.installed`, `koha.instances` | Koha's commands are missing; no instance exists | |
+| Koha | `koha.installed`, `koha.instances` | Koha's commands are missing; no instance exists |  |
 | Instance | `instance.config` | `koha-conf.xml` missing, unreadable or not valid XML | [koha-conf.xml not found](https://kohasolutions.com/knowledge-base/koha-conf-xml-not-found) |
-| Instance | `instance.enabled`, `instance.apache_site` | the instance is disabled (`koha-disable`); it has no Apache site | |
+| Instance | `instance.enabled`, `instance.apache_site` | the instance is disabled (`koha-disable`); it has no Apache site |  |
 | Web | `apache.running` | Apache is not running | [Apache ports](https://kohasolutions.com/knowledge-base/koha-apache-ports-8080) |
 | Web | `apache.modules` | `rewrite`, `headers` or `cgi` is off | [RewriteEngine error](https://kohasolutions.com/knowledge-base/koha-apache-rewriteengine-error) |
 | Web | `web.opac`, `web.staff` | the OPAC or staff site does not answer (✗), shows a 5xx error (✗), or another code (⚠). Ports and host names are read from the instance's Apache file | [500 error](https://kohasolutions.com/knowledge-base/koha-internal-server-error-500) |
+| System | `system.disk` | a disk Koha uses is 97 % full or out of inodes (✗), or 90 % full (⚠) |  |
+| System | `system.memory` | under 10 % of memory is free, or Linux killed a process for lack of memory in the last 7 days (⚠) |  |
+| System | `system.os` | the Debian or Ubuntu release no longer gets free security updates (✗), or will stop within 90 days (⚠) | [Which Ubuntu or Debian](https://kohasolutions.com/knowledge-base/koha-supported-ubuntu-debian-versions) |
+| Koha | `koha.version` | this Koha is over two years old, or is a development version (⚠) | [Upgrade Koha](https://kohasolutions.com/knowledge-base/koha-upgrade-step-by-step) |
 | Plack | `plack.enabled`, `plack.running`, `plack.proxy` | Plack is off (⚠); on but not running (✗, every page is a 502); `proxy_http` is off | [Plack 502](https://kohasolutions.com/knowledge-base/koha-plack-502-error) |
 | Plack | `plack.recent_502` | Apache logged that it could not reach Plack | [Plack 502](https://kohasolutions.com/knowledge-base/koha-plack-502-error) |
 | Database | `db.connect` | Koha cannot log in, or the database server cannot be reached | [Access denied](https://kohasolutions.com/knowledge-base/koha-database-access-denied) |
 | Database | `db.version` | Koha was upgraded but the database was not (or the reverse) | [Update loop](https://kohasolutions.com/knowledge-base/koha-database-update-loop) |
 | Database | `db.gone_away` | "MySQL server has gone away" in the logs | [Gone away](https://kohasolutions.com/knowledge-base/koha-mysql-server-gone-away) |
 | Search | `search.engine` | Zebra is not running; Elasticsearch does not answer, or refuses the login. Only the engine Koha uses is checked | [Zebra](https://kohasolutions.com/knowledge-base/koha-rebuild-zebra-index), [Elasticsearch](https://kohasolutions.com/knowledge-base/koha-elasticsearch-setup) |
-| Search | `search.index` | the index is empty or missing (✗), or holds under 90 % of the catalogue (⚠) | same |
-| Search | `search.indexer`, `search.queue` | the indexer is not running (✗); records have waited over an hour to be indexed (⚠) | same |
+| Search | `search.index` | the index is empty or missing (✗), or holds under 90 % of the catalogue (⚠) | [Zebra](https://kohasolutions.com/knowledge-base/koha-rebuild-zebra-index), [Elasticsearch](https://kohasolutions.com/knowledge-base/koha-elasticsearch-setup) |
+| Search | `search.indexer`, `search.queue` | the indexer is not running (✗); records have waited over an hour to be indexed (⚠) | [Zebra](https://kohasolutions.com/knowledge-base/koha-rebuild-zebra-index), [Elasticsearch](https://kohasolutions.com/knowledge-base/koha-elasticsearch-setup) |
 | Jobs | `jobs.worker`, `jobs.waiting` | a worker is not running (✗); jobs have been at "New" for over an hour (⚠) | [Jobs stuck at New](https://kohasolutions.com/knowledge-base/koha-background-jobs-stuck-new) |
 | Cron | `cron.running`, `cron.files` | cron is not running; Koha's schedule is missing, or not executable, which cron skips silently | [Cron jobs](https://kohasolutions.com/knowledge-base/koha-cron-jobs-explained) |
 | Cron | `cron.recent` | no scheduled job ran in the last 24 hours (⚠). Only when the system preference `CronjobLog` is on | [Cron jobs](https://kohasolutions.com/knowledge-base/koha-cron-jobs-explained) |
 | Mail | `mail.enabled`, `mail.server` | sending is switched off (⚠); Koha's default mail server does not answer (✗). It is only greeted: no message, no login | [SMTP](https://kohasolutions.com/knowledge-base/koha-smtp-configuration) |
 | Mail | `mail.pending`, `mail.failed` | e-mail or SMS notices waited over an hour, or failed in the last 7 days (⚠) | [SMTP](https://kohasolutions.com/knowledge-base/koha-smtp-configuration) |
+| Errors | `logs.errors` | serious errors in the instance's logs in the last 24 hours, the same ones grouped and counted (⚠) | [500 error](https://kohasolutions.com/knowledge-base/koha-internal-server-error-500) |
+| Backups | `backup.recent` | no database backup on this server, the newest is over 7 days old or empty (✗); over 2 days old (⚠) | [Backup and restore](https://kohasolutions.com/knowledge-base/koha-backup-and-restore-koha-dump) |
+| Tool | `server.root` | the tool is not run as root, so some files cannot be read (⚠) |  |
+| Tool | `instance.exists` | the instance named on the command line does not exist |  |
+<!-- checks:end -->
 
-Error logs, disk, memory, versions and backups are being added before v1.0.0.
+The table is generated from the check files (`node tools/checks-table.mjs`), so it lists exactly what the code does.
 
 ## How it works
 
@@ -95,7 +105,7 @@ and how to add a check, is in [docs/DESIGN.md](docs/DESIGN.md).
 
 ```bash
 make lint          # shellcheck on every script
-make test-unit     # 68 unit tests in a throwaway container
+make test-unit     # the unit tests, several at once, in a throwaway container
 ```
 
 The unit tests start from a healthy fixture server built from Koha's own templates, break one thing per test, and

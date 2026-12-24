@@ -14,4 +14,8 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
 - Checks: search (Zebra or Elasticsearch running, the index compared with the catalogue, the indexer and its queue);
   background job workers and jobs waiting at "New"; cron, Koha's schedule files and when they last ran; mail (sending
   switched on, the mail server answers, notices waiting or failed).
-- 68 unit tests on a fixture server, one or more for every verdict.
+- Checks: disks (space and inodes), memory and processes Linux killed for lack of it, the end of the operating
+  system's security updates, the age of Koha; serious errors in Koha's logs, grouped and counted; the newest database
+  backup.
+- The README's table of checks is generated from the check files, and CI refuses one that differs from the code.
+- 91 unit tests on a fixture server, one or more for every verdict, run several at once (`tests/run.sh`).

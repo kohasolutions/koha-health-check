@@ -1,6 +1,10 @@
 # shellcheck shell=bash
 # Web: is Apache running with the modules Koha needs, and do the instance's OPAC and staff sites answer?
 #
+#: Web | `apache.running` | Apache is not running | [Apache ports](koha-apache-ports-8080)
+#: Web | `apache.modules` | `rewrite`, `headers` or `cgi` is off | [RewriteEngine error](koha-apache-rewriteengine-error)
+#: Web | `web.opac`, `web.staff` | the OPAC or staff site does not answer (✗), shows a 5xx error (✗), or another code (⚠). Ports and host names are read from the instance's Apache file | [500 error](koha-internal-server-error-500)
+#
 # The sites are found by reading the instance's own Apache file (every <VirtualHost> and the ServerName in it),
 # not by assuming ports 80 and 8080: many servers move them. Each site is then asked for its main page on
 # 127.0.0.1 with the right Host header, so the answer does not depend on DNS or on the firewall.

@@ -1,6 +1,10 @@
 # shellcheck shell=bash
 # Search: is the search engine up, does its index hold the catalogue, and do new records reach it?
 #
+#: Search | `search.engine` | Zebra is not running; Elasticsearch does not answer, or refuses the login. Only the engine Koha uses is checked | [Zebra](koha-rebuild-zebra-index), [Elasticsearch](koha-elasticsearch-setup)
+#: Search | `search.index` | the index is empty or missing (✗), or holds under 90 % of the catalogue (⚠) | [Zebra](koha-rebuild-zebra-index), [Elasticsearch](koha-elasticsearch-setup)
+#: Search | `search.indexer`, `search.queue` | the indexer is not running (✗); records have waited over an hour to be indexed (⚠) | [Zebra](koha-rebuild-zebra-index), [Elasticsearch](koha-elasticsearch-setup)
+#
 # Koha searches with Zebra or Elasticsearch (system preference SearchEngine); only the one in use is checked.
 #   engine   Zebra: Koha's own is_zebra_running. Elasticsearch: a node from koha-conf.xml answers.
 #   index    the engine is asked how many bibliographic records it holds, and that is compared with the database.

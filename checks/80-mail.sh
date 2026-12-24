@@ -1,6 +1,9 @@
 # shellcheck shell=bash
 # Mail: will a notice that Koha writes reach the reader?
 #
+#: Mail | `mail.enabled`, `mail.server` | sending is switched off (⚠); Koha's default mail server does not answer (✗). It is only greeted: no message, no login | [SMTP](koha-smtp-configuration)
+#: Mail | `mail.pending`, `mail.failed` | e-mail or SMS notices waited over an hour, or failed in the last 7 days (⚠) | [SMTP](koha-smtp-configuration)
+#
 # A notice passes three gates, and each is checked: sending is switched on for the instance (koha-email-enable), the
 # mail server answers, and the queue moves. No message is sent and nobody logs in: the mail server is only greeted.
 #

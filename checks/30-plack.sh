@@ -1,6 +1,9 @@
 # shellcheck shell=bash
 # Plack: Koha's fast mode. When it is switched on in Apache but not running, every page is a 502 Proxy Error.
 #
+#: Plack | `plack.enabled`, `plack.running`, `plack.proxy` | Plack is off (⚠); on but not running (✗, every page is a 502); `proxy_http` is off | [Plack 502](koha-plack-502-error)
+#: Plack | `plack.recent_502` | Apache logged that it could not reach Plack | [Plack 502](koha-plack-502-error)
+#
 # "Enabled" is read from the instance's Apache file (the same Include lines Koha's is_plack_enabled looks for).
 # "Running" is asked of Koha's own is_plack_running, which knows whether this server uses systemd or SysV.
 
